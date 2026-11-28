@@ -34,7 +34,7 @@ interaction with what you see on the TV.
 ## Install
 
 ```bash
-git clone https://github.com/<your-user>/screenstream-knulli.git
+git clone https://github.com/vdirienzo/screenstream-knulli.git
 cd screenstream-knulli
 ./install.sh
 ```
