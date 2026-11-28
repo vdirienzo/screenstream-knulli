@@ -16,10 +16,10 @@ ACCIONES = {
     "select": "diag",     # panel de diagnostico
     "y": "diag",          # el spec asigna Y al diagnostico
     "x": "edit_target",   # editor de la IP de destino
-    "up": "prev",         # mover la seleccion
-    "down": "next",
-    "left": "minus",      # cambiar el valor
-    "right": "plus",
+    "left": "prev",       # recorrer la fila de campos (horizontal)
+    "right": "next",
+    "up": "minus",        # cambiar el valor (vertical)
+    "down": "plus",
     "l1": "minus",
     "r1": "plus",
     "l2": "minus",

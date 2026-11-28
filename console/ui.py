@@ -316,14 +316,10 @@ class App:
 
         if self.editor is not None:
             # en el editor: izquierda/derecha eligen octeto, arriba/abajo valen
-            if nombre == "left":
-                self.editor_mover(-1)
-            elif nombre == "right":
-                self.editor_mover(1)
-            elif nombre in ("up", "plus"):
-                self.editor_valor(1)
-            elif nombre in ("down", "minus"):
-                self.editor_valor(-1)
+            if nombre in ("prev", "next"):
+                self.editor_mover(-1 if nombre == "prev" else 1)
+            elif nombre in ("minus", "plus"):
+                self.editor_valor(-1 if nombre == "minus" else 1)
             elif nombre == "toggle":
                 self.editor_confirmar()
             elif nombre == "quit":

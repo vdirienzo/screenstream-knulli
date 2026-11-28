@@ -36,14 +36,15 @@ def test_x_abre_el_editor_del_destino():
     assert uiactions.accion_de("x") == "edit_target"
 
 
-def test_la_cruceta_navega_por_los_campos():
-    assert uiactions.accion_de("up") == "prev"
-    assert uiactions.accion_de("down") == "next"
+def test_las_flechas_izquierda_y_derecha_recorren_los_campos():
+    # los campos estan en una fila horizontal al pie del panel
+    assert uiactions.accion_de("left") == "prev"
+    assert uiactions.accion_de("right") == "next"
 
 
-def test_las_flechas_izquierda_y_derecha_cambian_el_valor():
-    assert uiactions.accion_de("left") == "minus"
-    assert uiactions.accion_de("right") == "plus"
+def test_arriba_y_abajo_cambian_el_valor():
+    assert uiactions.accion_de("up") == "minus"
+    assert uiactions.accion_de("down") == "plus"
 
 
 def test_los_gatillos_tambien_cambian_el_valor():

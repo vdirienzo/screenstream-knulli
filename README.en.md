@@ -19,7 +19,7 @@ a shelf and the TV is on the sofa, this saves you. Latency is **~0.9 s** over UD
 | **B** | back to EmulationStation (**the stream keeps running**) |
 | **START** | help: how to watch it on the TV |
 | **SELECT** | diagnostics (frames, dup/drop, restarts, uptime) |
-| **← →** | pick a field |
+| **← →** | move across the fields (they are in a row) |
 | **↑ ↓** | change the field's value |
 | **L1 / R1** | value ±1 |
 | **X** | cycle the UDP destination through announced clients |

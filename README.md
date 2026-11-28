@@ -19,7 +19,7 @@ en una repisa y la TV en el sofá, esto te salva. La latencia baja de **~0,9 s**
 | **B** | salir a EmulationStation (**el stream sigue emitiendo**) |
 | **START** | ayuda: cómo verlo en la TV |
 | **SELECT** | diagnóstico (frames, dup/drop, reinicios, uptime) |
-| **← →** | elegir campo |
+| **← →** | recorrer los campos (fila horizontal) |
 | **↑ ↓** | cambiar el valor del campo |
 | **L1 / R1** | valor ±1 |
 | **X** | rotar el destino UDP entre los clientes anunciados |
