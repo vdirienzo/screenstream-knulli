@@ -13,7 +13,7 @@
 | G1 | "ES libera la pantalla durante un port" | **Verificada** | ninguna |
 | G2 | "El daemon reparte el MPEG-TS (está en el camino de datos)" | **Incorrecta y perjudicial** | **rediseño**: el daemon queda fuera del camino de datos |
 | G3 | "Las métricas salen de parsear el MPEG-TS" | superseded | **`-progress` de ffmpeg** |
-| G4 | "El mapa de botones del mando" | **No deducible** | paso de plan: captura empírica |
+| G4 | "El mapa de botones del mando" | **RESUELTO por documentación** | tabla congelada desde `es_input.cfg` |
 | G5 | "El stream sobrevive a un reinicio de la consola" | **Falso** | corregir el spec |
 | G6 | `preset` en `config.json` pero no en las claves de `set` | Inconsistencia | corregir |
 | G7 | HTTP con varios clientes | **No es posible** sin el daemon en el camino | 1 cliente siempre |
@@ -107,24 +107,69 @@ ir medio segundo atrasado: aceptable.
 
 ---
 
-## G4 — El mapa de botones del mando: **no se puede deducir**
+## G4 — El mapa de botones del mando: **RESUELTO SIN TOCAR LA CONSOLA**
 
-El spec (§6.2) asignaba A/B/START/SELECT/L/R a botones concretos de pygame. Eso es **una suposición
-sin base**. Lo que expone el kernel:
+**Suposición del spec (§6.2):** el spec asignaba A/B/START/SELECT/L/R a botones concretos de pygame.
+Eso era **una suposición sin base**. Lo que expone el kernel:
 
 ```
 B: KEY=400000000 1fff000000000000 0 0 c000000000000 2
 B: ABS=3003c
 ```
 
-Traducido: `KEY_G`, un rango de teclas de volumen/power/META (RIGHTMETA/LEFTMETA = los botones
-Start/Select), `BTN_THUMB`/`BTN_THUMB2`, y 4 ejes ABS + hat. SDL2 ve **17 botones + 1 hat** pero
-el orden de indices no se deduce de aquí.
+Traducido: `KEY_G`, un rango de teclas de volumen/power/META (los botones Start/Select), y
+`BTN_THUMB`/`BTN_THUMB2`. SDL2 ve **17 botones + 1 hat** pero el orden de índices no se deduce de
+ahí.
 
-**Acción:** paso obligatorio del plan — **captura empírica**: un script registra los eventos de
-pygame durante 60 s mientras el usuario pulsa cada botón del mando; de ahí sale el mapa
-`botón físico → índice de pygame` que va en la tabla del spec. Hasta entonces, la tabla del spec
-lleva una marca de "por confirmar".
+**La fuente autoritativa:** `/usr/share/emulationstation/es_input.cfg` de la consola, bloque
+`deviceName="Anbernic RG40XX-H Controller"`:
+
+```xml
+<input name="a"        type="button" id="3"  value="1" code="304" />
+<input name="b"        type="button" id="4"  value="1" code="305" />
+<input name="down"     type="hat"    id="0"  value="4" />
+<input name="hotkey"   type="button" id="11" value="1" code="312" />
+<input name="l2"       type="button" id="13" value="1" code="314" />
+<input name="l3"       type="button" id="12" value="1" code="313" />
+<input name="left"     type="hat"    id="0"  value="8" />
+<input name="pagedown" type="button" id="8"  value="1" code="309" />
+<input name="pageup"   type="button" id="7"  value="1" code="308" />
+<input name="r2"       type="button" id="14" value="1" code="315" />
+<input name="r3"       type="button" id="15" value="1" code="316" />
+<input name="right"    type="hat"    id="0"  value="2" />
+<input name="select"   type="button" id="9"  value="1" code="310" />
+<input name="start"    type="button" id="10" value="1" code="311" />
+<input name="up"       type="hat"    id="0"  value="1" />
+<input name="x"        type="button" id="6"  value="1" code="307" />
+<input name="y"        type="button" id="5"  value="1" code="306" />
+```
+
+**Por qué el campo `id` es el índice de pygame:** la wiki de Batocera
+(`wiki.batocera.org/diagnose_joysticks_issues`, consultado vía context7) define la sintaxis de
+`es_input.cfg` así:
+
+> `id` — "the number affected in the **sdl2-jstest** session when the button/axis is manipulated"
+> `code` — "the code that the control is 'pressed' on in the **evtest** session"
+
+SDL2 es la misma API que usa pygame, así que `id` **es** el `event.button` que pygame reporta.
+
+**Y las etiquetas físicas:** la wiki de KNULLI (`knulli.org/play/basic-inputs/` y
+`knulli.org/configure/controls/`) es explícita:
+
+> "KNULLI names face buttons **not by their label but by their direction**" — X = norte, A = este,
+> B = sur, Y = oeste.
+
+El driver del fabricante mapea por etiqueta (por eso el bloque llama `a` al código 304), de modo que
+el **índice 3 es el botón impreso como "A"** — el mismo que confirma en ES. La UI debe usar esa
+misma tabla para no desincronizar los reflejos del usuario.
+
+**Tabla final (en el spec §6.2):** A=3, B=4, X=6, Y=5, START=10, SELECT=9, Función=11, L1=7,
+R1=8, L2=13, R2=14, L3=12, R3=15, cruceta=hat 0 (1/2/4/8).
+
+**Acción:** ninguna captura empírica hace falta. Se añade un flag `swap_ab` en `config.json`
+(defecto `false`) como red de seguridad por si otro firmware mapeara A/B al revés. La **verificación
+por el usuario** (que A confirme y B salga) queda como paso de pruebas manuales, no de
+descubrimiento.
 
 ---
 
@@ -220,7 +265,7 @@ llegar un estado nuevo, no en bucle.
 | El daemon no reenvía datos; ffmpeg escribe directo y el daemon lee `-progress` | §5, §6.1 |
 | El cliente conectado se lee de `/proc/net/tcp` + anuncios | §6.1 |
 | Un solo cliente en todos los modos | §2, §6.1, §7 |
-| Mapa de botones por determinar empíricamente | §6.2 (y paso de plan) |
+| Mapa de botones por determinar empíricamente → **resuelto desde `es_input.cfg`** | §6.2 |
 | La UI repinta solo cuando cambia | §6.2 (y paso de plan G10) |
 | La IP de destino se edita con un editor numérico + selector de clientes | §6.2 (nuevo) |
 | Correcciones de G5, G6, G11 | §6.4, §10, §9 |

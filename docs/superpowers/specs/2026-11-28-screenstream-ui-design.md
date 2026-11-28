@@ -183,21 +183,34 @@ encoder ocupando un núcleo (gap analysis G10). El estado llega por `subscribe` 
  A on/off   B salir   START anunciar   ←→ campo   ↑↓ valor
 ```
 
-**Mapa de entradas** — ⚠️ **el mapeo de índices está PENDIENTE DE CONFIRMAR** (gap analysis G4):
-el kernel solo expone `KEY_G`, teclas de volumen/power/META y `BTN_THUMB`/`BTN_THUMB2`, y SDL ve
-17 botones + 1 hat. El índice exacto de cada botón físico **no se puede deducir**: hay que
-capturarlo empíricamente (pulsa cada botón mientras un script registra los eventos de pygame) y
-después congelar la tabla. La tabla del spec es la *intención*; el código la rellena con lo medido.
+**Mapa de entradas** — ✅ **DEFINITIVO**, obtenido de
+`/usr/share/emulationstation/es_input.cfg` de la consola, bloque
+`deviceName="Anbernic RG40XX-H Controller"`. Según la wiki de Batocera, el campo `id` de ese
+fichero **es el índice de botón en SDL2**, que es exactamente lo que reporta pygame
+(`event.button`). Los nombres virtuales (`a`, `b`, `pageup`…) son los "Retropad" de Batocera.
 
-| Entrada | Acción (por confirmar el índice) |
-|---|---|
-| **A** | encender / apagar el stream |
-| **B** | salir a ES (el daemon sigue) |
-| **START** | mostrar la ayuda de "anunciar cliente" (`echo x \| nc -u -w1 <IP> 8007`) |
-| **SELECT** | alternar el panel de diagnóstico (bitrate, fps, dup/drop, uptime, último error) |
-| **← →** | mover la selección entre campos |
-| **↑ ↓** | cambiar el valor del campo seleccionado |
-| **L / R** | decrementar / incrementar el valor numérico |
+| Botón físico | Índice pygame | evtest | Retropad | Acción en la UI |
+|---|---|---|---|---|
+| **A** (este) | **3** | 304 | `a` | **encender / apagar el stream** (confirmar) |
+| **B** (sur) | **4** | 305 | `b` | **salir a ES** (el daemon sigue) |
+| **X** (norte) | 6 | 307 | `x` | acción secundaria (abrir el editor de destino) |
+| **Y** (oeste) | 5 | 306 | `y` | alternar el panel de diagnóstico |
+| **START** | 10 | 311 | `start` | ayuda: cómo anunciar el cliente |
+| **SELECT** | 9 | 310 | `select` | alternar el panel de diagnóstico |
+| **Función (F)** | 11 | 312 | `hotkey` | mostrar atajos |
+| **L1 / R1** | 7 / 8 | 308 / 309 | `pageup`/`pagedown` | valor − / + |
+| **L2 / R2** | 13 / 14 | 314 / 315 | `l2`/`r2` | valor − / + |
+| **Cruceta** | hat 0 | 1/2/4/8 | `up`/`right`/`down`/`left` | navegar / cambiar valor |
+
+Notes:
+
+- KNULLI nombra los botones de cara **por dirección**, no por etiqueta impresa ("Face buttons are
+  indicated by direction"). El driver del fabricante mapea por etiqueta, así que el índice 3 es el
+  botón **impreso como "A"**, que es el mismo que confirma en ES.
+- La cruceta llega como **hat** (`event.type == JOYHATMOTION`, `event.hat == 0`), con los valores
+  1=arriba, 2=derecha, 4=abajo, 8=izquierda.
+- Se añade un flag `swap_ab` en `config.json` (por defecto `false`) por si en algún firmware el
+  driver mapeara A/B al revés: el usuario lo cambia sin tocar código.
 
 **Editor de la IP de destino** (gap analysis G8): no hay teclado físico, y el teclado en pantalla
 pertenece a ES (que no está visible mientras corre la app). La UI lo resuelve con dos mecanismos:
@@ -343,7 +356,7 @@ vivo al salir de la UI; medir la latencia con el banco de pruebas en la red real
 | ES vuelve a arrancar mientras la UI sigue viva | La UI hace `exit()` explícito al pulsar B; `exec` en el launcher. **Descartado por medición**: ES no repinta mientras la app corre (gap analysis G1) |
 | El daemon y la UI compiten por la CPU | La UI repinta solo cuando algo cambia; el daemon lee `-progress` en vez de parsear el stream |
 | ffmpeg monopoliza la CPU | El daemon reporta `dup_frames`/`drop_frames`; el usuario puede bajar FPS y GOP desde la UI |
-| El índice de cada botón del mando no es el esperado | La tabla de entradas se congela **después** de la captura empírica (gap analysis G4), no antes |
+| El índice de cada botón del mando no es el esperado | La tabla viene de `es_input.cfg` (misma API que pygame) + la wiki de KNULLI; además hay un flag `swap_ab` |
 | La UI se queda colgada y ES no vuelve | El daemon detecta el cierre del socket del cliente y puede relanzar la UI; timeout en el launcher |
 | El cliente UDP nunca se anuncia | El modo HTTP está siempre disponible (el cliente inicia) y la UI muestra la ayuda de anuncio |
 | La IP que hay que escribir no se puede teclear | Selector de destinos + editor numérico de 4 octetos (gap analysis G8) |
