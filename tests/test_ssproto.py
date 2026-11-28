@@ -1,5 +1,7 @@
 """Tests del protocolo del socket de control y del comando de ffmpeg."""
 
+import os
+
 import pytest
 
 import screencastd
@@ -81,3 +83,29 @@ def test_build_command_es_una_lista_de_argumentos():
     cmd = screencastd.build_command(_cfg(), "/tmp/p.txt")
     assert isinstance(cmd, list)
     assert all(isinstance(a, str) for a in cmd)
+
+
+def test_el_lock_se_adquiere_si_el_fichero_no_existe(tmp_path):
+    lock = tmp_path / "daemon.pid"
+    assert screencastd.acquire_lock(str(lock)) is True
+    assert lock.read_text().strip() == str(os.getpid())
+
+
+def test_el_lock_se_rechaza_si_otro_proceso_lo_tiene(tmp_path):
+    lock = tmp_path / "daemon.pid"
+    # el PID 1 (init) siempre esta vivo
+    lock.write_text("1")
+    assert screencastd.acquire_lock(str(lock)) is False
+
+
+def test_el_lock_se_adquiere_si_el_pid_guarded_ya_no_existe(tmp_path):
+    lock = tmp_path / "daemon.pid"
+    lock.write_text("999999")
+    assert screencastd.acquire_lock(str(lock)) is True
+
+
+def test_el_lock_se_rechaza_por_segunda_vez(tmp_path):
+    lock = tmp_path / "daemon.pid"
+    assert screencastd.acquire_lock(str(lock)) is True
+    assert screencastd.acquire_lock(str(lock)) is False
+

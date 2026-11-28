@@ -25,6 +25,13 @@
 - `install.sh` instala la v0.3.0, migra la configuración suelta de la v0.2.0 a `config.json` y
   retira los ficheros que el daemon sustituye.
 
+### Corregido
+
+- **El daemon ahora es singleton**: si ya hay uno en marcha, el segundo se niega a arrancar en vez
+  de robarle el socket. Antes, dos daemons se peleaban por `/var/run/screenstream.sock`: el segundo
+  lo rebindaba y el panel hablaba con el que no tenia el encoder, mostrando `off` mientras se
+  estaba emitiendo.
+
 ### Verificado en la consola
 
 - `start` por el socket → `state: on`, 1842 kbps, **30,53 fps** (subida real frente a 29,9 con el

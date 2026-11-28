@@ -31,10 +31,42 @@ import ssproto
 
 CONFIG_PATH = "/userdata/screenstream/config.json"
 SOCK_PATH = "/var/run/screenstream.sock"
+LOCK_PATH = "/var/run/screenstream.pid"
 PROGRESS_PATH = "/tmp/screenstream-progress.txt"
 DISCOVER_PORT = 8007
 METRICS_INTERVAL = 0.5
 BACKOFF = (1, 2, 4, 8, 30)
+
+
+def _pid_alive(pid):
+    return os.path.exists("/proc/%d" % int(pid))
+
+
+def acquire_lock(lock_path=LOCK_PATH):
+    """Solo puede haber un daemon: si el lock lo tiene un proceso vivo, se
+    devuelve False y este proceso no debe arrancar.
+
+    Sin esto, dos daemons se pelean por el socket: el segundo lo rebinda
+    (y el primero se queda con el encoder), el panel habla con el que no
+    tiene el encoder y muestra 'off' mientras se esta emitiendo.
+    """
+    try:
+        with open(lock_path) as fh:
+            pid = int((fh.read() or "0").strip())
+    except (OSError, ValueError):
+        pid = 0
+    if pid and _pid_alive(pid):
+        return False
+    with open(lock_path, "w") as fh:
+        fh.write(str(os.getpid()))
+    return True
+
+
+def release_lock(lock_path=LOCK_PATH):
+    try:
+        os.unlink(lock_path)
+    except OSError:
+        pass
 
 
 def build_command(cfg, progress_path=PROGRESS_PATH):
@@ -403,6 +435,11 @@ class Daemon:
 
 
 def main():
+    if not acquire_lock(LOCK_PATH):
+        sys.stderr.write("screenstream: ya hay un daemon en marcha "
+                         "(borra %s si crees que no es cierto)\n" % LOCK_PATH)
+        sys.exit(1)
+
     daemon = Daemon()
     if daemon.cfg_errors:
         sys.stderr.write("screenstream: config con avisos: %s\n"
@@ -410,12 +447,16 @@ def main():
 
     def on_signal(signum, frame):
         daemon.shutdown()
+        release_lock()
         sys.exit(0)
 
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGINT, on_signal)
 
-    daemon.serve_forever()
+    try:
+        daemon.serve_forever()
+    finally:
+        release_lock()
 
 
 if __name__ == "__main__":

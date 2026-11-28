@@ -101,12 +101,12 @@ for p in /proc/[0-9]*; do
     [ -r "$p/cmdline" ] || continue
     c=$(tr "\0" " " < "$p/cmdline" 2>/dev/null)
     case "$c" in
-        *screenstream/stream.sh*|*screenstream/discover.py*|*fbdev*)
+        *screenstream/stream.sh*|*screenstream/discover.py*|*screencastd.py*|*screenstream/ui.py*|*fbdev*)
             kill -KILL "${p#/proc/}" 2>/dev/null ;;
     esac
 done
 rm -f /userdata/screenstream/stream.sh /userdata/screenstream/discover.py
-rm -f /var/run/screenstream.pid /var/run/screenstream.discover.pid
+rm -f /var/run/screenstream.pid /var/run/screenstream.discover.pid /var/run/screenstream.sock
 echo OK'
 
 if [ "$NO_START" != "1" ]; then
