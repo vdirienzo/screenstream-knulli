@@ -16,6 +16,14 @@
 - El cliente conectado se averigua en `/proc/net/tcp` (o es la última IP anunciada, en modo UDP).
 - `sscfg.py`: `config.json` con carga tolerante a fallos, validación por rangos y escritura
   atómica. Si el fichero está corrupto, la consola se queda sin stream pero explica por qué.
+- **`ui.py`**: la interfaz de la consola, a pantalla completa y con el mando. Muestra el estado
+  real (ON/OFF/ERROR), el modo, el destino, el puerto, el bitrate y los fps de verdad, el cliente
+  conectado y **la URL exacta que hay que abrir en el reproductor de la TV**. Se enciende y apaga
+  con A, se sale con B (el stream sigue), START abre la ayuda y SELECT el diagnóstico. Los campos
+  (modo, destino, puerto, FPS, GOP) se cambian con la cruceta.
+- `layout.py` e `inputmap.py`: lógica pura, sin pygame, para poder testearla en un PC normal.
+- `install.sh` instala la v0.3.0, migra la configuración suelta de la v0.2.0 a `config.json` y
+  retira los ficheros que el daemon sustituye.
 
 ### Verificado en la consola
 

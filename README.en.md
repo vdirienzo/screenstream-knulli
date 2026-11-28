@@ -2,10 +2,46 @@
 
 Send your KNULLI handheld's screen to a TV, a monitor or a PC **over WiFi**, in real time.
 
-![VLC receiving the console stream](docs/vlc-snapshot.png)
+![The ScreenStream panel on the console](docs/console-ui.png)
 
 The handheld only has an HDMI port, so a cable is always an option — but if the console lives on
-a shelf and the TV is on the sofa, this saves you. Latency is **0.5 s** over UDP.
+a shelf and the TV is on the sofa, this saves you. Latency is **~0.9 s** over UDP.
+
+---
+
+## The interface
+
+`START → Ports → ScreenStream` opens a full-screen panel on the handheld itself:
+
+| | |
+|---|---|
+| **A** | start / stop the stream |
+| **B** | back to EmulationStation (**the stream keeps running**) |
+| **START** | help: how to watch it on the TV |
+| **SELECT** | diagnostics (frames, dup/drop, restarts, uptime) |
+| **← →** | pick a field |
+| **↑ ↓** | change the field's value |
+| **L1 / R1** | value ±1 |
+| **X** | cycle the UDP destination through announced clients |
+
+The panel shows the real state (ON/OFF/ERROR), mode, destination, port, the **actual bitrate and
+fps**, the connected client and **the exact URL the TV's player has to open**.
+
+---
+
+## What is under the hood
+
+- **`screencastd.py`** — the daemon. It owns the encoder (starts it, watches it, restarts it with
+  backoff if it dies) and exposes a **Unix control socket** with a JSON protocol. It outlives the
+  interface: you can go back to EmulationStation, play a game, and the TV keeps showing the console.
+- **`ui.py`** — the pygame app. It is a socket client: it asks for the state, sends the changes
+  and draws. It only repaints when something changes (writing 1.2 MB per frame to `fb0` is 37 MB/s
+  and the encoder already has a core).
+- **`layout.py` / `inputmap.py`** — pure logic, no pygame, so it can be tested on an ordinary PC.
+
+**The daemon is not in the data path.** ffmpeg writes straight to the transport: if the daemon
+forwarded the MPEG-TS, the 64 KB pipe would add ~170 ms of buffering and the TS packets would
+have to be reassembled (corruption risk). The metrics come from ffmpeg's own `-progress`.
 
 ---
 
@@ -13,8 +49,8 @@ a shelf and the TV is on the sofa, this saves you. Latency is **0.5 s** over UDP
 
 - Captures the console framebuffer (`/dev/fb0`) and encodes it to **H.264** with x264.
 - Sends it over the network three ways: **UDP** (unicast), **HTTP** or **TCP**.
-- Shows up in EmulationStation as **START → Ports → ScreenStream**: launch it to start the
-  stream, launch it again to stop it.
+- **START → Ports → ScreenStream** opens the control panel: you start and stop it from there, and
+  change mode, destination, port, FPS and GOP.
 - The console prints the **exact URL** to open (also in `smb://<IP>/share/screenstream/url.txt`).
 
 It is **video only**: audio keeps playing on the handheld. There is no remote control and no
@@ -118,9 +154,14 @@ timestamps or on the demuxer buffer):
 
 | Mode | Latency | Notes |
 |---|---|---|
-| **UDP** | **0.57 s** | unicast, 5 GHz WiFi |
+| **UDP** | **0.85 s** | unicast, 5 GHz WiFi (two rounds: 0.865 and 0.841) |
 | HTTP | ~1.1 s | with the VLC flags |
 | TCP | 3.81 s | the socket buffer holds seconds of video when the screen is static |
+
+The benchmark also showed that **dropping the encoder's `realtime` filter** saves ~130 ms
+reproducibly (0.865 s without it vs 0.969 s with it) and lifts the real fps from 29.9 to 30.3.
+And that the **GOP barely affects latency** (0.982 / 0.969 / 0.971 s for 4 / 6 / 12): it affects
+*recovery* after a lost packet (200 ms instead of 400) and the bitrate (3568 / 2421 / 1820 kbps).
 
 Reproduce it with:
 
@@ -164,12 +205,22 @@ Reference machine: 2.4 GHz CPU, UDP output at 2.1 Mbit/s.
 ## How it works
 
 ```
-console/stream.sh              daemon: fb0 -> x264 -> MPEG-TS -> udp | http | tcp
-console/discover.py            client auto-discovery (udp/8007)
-console/ports-ScreenStream.sh  EmulationStation Ports menu entry
-install.sh / uninstall.sh      SSH installation
-tools/announce.sh              client announces itself to the console
-tools/measure-latency.sh       colour-marker latency measurement
+```
+console/screencastd.py       daemon: ffmpeg, control socket, metrics, discovery
+console/ui.py                pygame app: reads the pad, talks to the socket, draws
+console/layout.py            pure layout (state -> draw operations)
+console/inputmap.py          pad input map (pygame event -> action)
+console/ScreenStream.sh      ES launcher: makes sure the daemon is up, opens the UI
+console/sscfg.py             config.json: load, validate, atomic save
+console/ssmetrics.py         encoder metrics (ffmpeg's -progress file)
+console/ssclients.py         connected client (/proc/net/tcp parsing)
+console/ssproto.py           JSON protocol of the control socket
+install.sh / uninstall.sh    installation over SSH
+tools/announce.sh            the client announces itself to the console
+tools/latency-bench.sh       latency benchmark
+tools/red-detector.py        red frame detector (raw video)
+tests/                       tests (pytest, on an ordinary PC)
+```
 ```
 
 Details that cost time:
@@ -178,9 +229,19 @@ Details that cost time:
   launcher's feedback goes to a file, not to the screen.
 - **`pkill -f "ffmpeg..."` kills itself** when the pattern appears in its own command line. The
   scripts kill by PID after reading `/proc/*/cmdline`.
+- **Without `-x264opts repeat-headers`**, a client that joins an already running stream gets no
+  parameter sets (SPS/PPS) and **never decodes** (`non-existing PPS 0 referenced`). A TV that
+  connected late would just see a black screen.
+- **ffmpeg's `select` filter is unusable** to detect frames: its parser eats one level of escaping
+  and the commas in the expression split it apart. That is why the detector reads raw video.
+- **The framebuffer red is not `(255,0,0)`** but `(253,0,0)`: the conversion gives 253 and an exact
+  comparison would never detect the marker.
 - ffmpeg's MPEG-TS demuxer defaults to `analyzeduration=5s`: measuring with ffmpeg as the
-  receiver shows 5 s of phantom latency.
+  receiver shows 5 s of phantom latency. With `-analyzeduration 100000` the first frame arrives in
+  0.6 s.
 - The MPEG-TS PCR is 33 bits wide: epoch timestamps overflow and produce nonsense measurements.
+- Text width is measured with the real font (0.723 em per character): eyeballing it pushed the
+  text off the screen.
 - KNULLI networks may be **WPA2+WPA3**: if it will not connect, drop to WPA1+WPA2 or enable the
   experimental `WIRELESS_HYBRID_FIX` service in *System Settings → Services*.
 
