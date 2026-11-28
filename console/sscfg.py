@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""ScreenStream - configuracion en config.json.
+
+Vive en la consola en: /userdata/screenstream/config.json
+
+Reglas:
+  - cargar nunca lanza: si el fichero falta o esta corrupto se devuelven los
+    defaults y una lista de avisos (la consola se queda sin stream pero
+    explica por que).
+  - guardar es atomico (fichero temporal + os.replace): un corte de luz a
+    mitad de la escritura no deja un config.json a medias.
+  - validate() solo se queja de las claves que vienen Y son invalidas: una
+    clave ausente toma su valor por defecto sin que eso sea un error.
+"""
+
+import json
+import os
+
+DEFAULT_CONFIG = {
+    "version": 1,
+    "mode": "udp",
+    "target": "",
+    "port": 8008,
+    "fps": 30,
+    "gop": 6,
+    "preset": "ultrafast",
+    "swap_ab": False,
+}
+
+MODES = ("udp", "http", "tcp")
+PRESETS = ("ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow")
+PORT_RANGE = (1, 65535)
+FPS_RANGE = (5, 60)
+GOP_RANGE = (1, 60)
+
+
+def _is_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_ipv4(text):
+    parts = str(text).split(".")
+    if len(parts) != 4:
+        return False
+    for part in parts:
+        if not part.isdigit() or len(part) > 3:
+            return False
+        if not 0 <= int(part) <= 255:
+            return False
+    return True
+
+
+def validate(cfg):
+    """Devuelve (config saneada, lista de errores)."""
+    out = dict(DEFAULT_CONFIG)
+    errors = []
+
+    if not isinstance(cfg, dict):
+        return out, ["la configuracion no es un objeto JSON"]
+
+    if "version" in cfg and cfg["version"] != DEFAULT_CONFIG["version"]:
+        errors.append("version desconocida: %r" % (cfg["version"],))
+    out["version"] = DEFAULT_CONFIG["version"]
+
+    mode = cfg.get("mode", out["mode"])
+    if mode not in MODES:
+        errors.append("mode invalido: %r" % (mode,))
+        mode = out["mode"]
+    out["mode"] = mode
+
+    # el destino puede estar vacio: el daemon espera al primer anuncio
+    target = cfg.get("target", out["target"])
+    if target != "" and not _is_ipv4(target):
+        errors.append("target invalido: %r" % (target,))
+        target = out["target"]
+    out["target"] = target
+
+    port = cfg.get("port", out["port"])
+    if not _is_int(port) or not (PORT_RANGE[0] <= port <= PORT_RANGE[1]):
+        errors.append("port invalido: %r" % (port,))
+        port = out["port"]
+    out["port"] = port
+
+    fps = cfg.get("fps", out["fps"])
+    if not _is_int(fps) or not (FPS_RANGE[0] <= fps <= FPS_RANGE[1]):
+        errors.append("fps invalido: %r" % (fps,))
+        fps = out["fps"]
+    out["fps"] = fps
+
+    gop = cfg.get("gop", out["gop"])
+    if not _is_int(gop) or not (GOP_RANGE[0] <= gop <= GOP_RANGE[1]):
+        errors.append("gop invalido: %r" % (gop,))
+        gop = out["gop"]
+    out["gop"] = gop
+
+    preset = cfg.get("preset", out["preset"])
+    if preset not in PRESETS:
+        errors.append("preset invalido: %r" % (preset,))
+        preset = out["preset"]
+    out["preset"] = preset
+
+    swap_ab = cfg.get("swap_ab", out["swap_ab"])
+    if not isinstance(swap_ab, bool):
+        errors.append("swap_ab no es booleano: %r" % (swap_ab,))
+        swap_ab = out["swap_ab"]
+    out["swap_ab"] = swap_ab
+
+    return out, errors
+
+
+def load_config(path):
+    """Devuelve (config saneada, lista de avisos). Nunca lanza."""
+    try:
+        with open(path) as fh:
+            raw = fh.read()
+    except FileNotFoundError:
+        return dict(DEFAULT_CONFIG), []
+    except OSError as exc:
+        return dict(DEFAULT_CONFIG), ["no se pudo leer %s: %s" % (path, exc)]
+
+    try:
+        data = json.loads(raw)
+    except ValueError as exc:
+        return dict(DEFAULT_CONFIG), ["json invalido en %s: %s" % (path, exc)]
+
+    return validate(data)
+
+
+def save_config(path, cfg):
+    """Guarda la config de forma atomica. Los valores invalidos se sustituyen
+    por su default, de modo que nunca se escribe un config.json invalido."""
+    clean, _ = validate(cfg)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump(clean, fh, indent=2, sort_keys=True)
+        fh.write("\n")
+    os.replace(tmp, path)
