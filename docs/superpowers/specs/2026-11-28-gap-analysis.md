@@ -269,3 +269,36 @@ llegar un estado nuevo, no en bucle.
 | La UI repinta solo cuando cambia | §6.2 (y paso de plan G10) |
 | La IP de destino se edita con un editor numérico + selector de clientes | §6.2 (nuevo) |
 | Correcciones de G5, G6, G11 | §6.4, §10, §9 |
+
+
+---
+
+## Verificacion end-to-end de la v0.3.0 (2026-11-28)
+
+| # | Criterio | Resultado |
+|---|---|---|
+| 1 | La pantalla muestra el panel, no negro | **OK** (captura en `docs/console-ui.png`) |
+| 2 | A enciende y muestra la URL de VLC | **OK** (el panel muestra `VLC udp://@:8008` en azul) |
+| 3 | Se cambian los campos con la cruceta | **OK** (el campo seleccionado se resalta en verde) |
+| 4 | B sale a ES y el stream sigue | **OK** (el daemon sobrevive al `restart` de ES: frames 4942 -> 5303) |
+| 5 | El estado en vivo es real | **OK** (bitrate y fps salen del `-progress` del encoder: 3040 kbps, 30,64 fps) |
+| 6 | El banco deja el default ganador | **OK** (realtimeoff_gop6: 0,865 s y 0,841 s en dos rondas) |
+| 7 | `install.sh` instala y funciona | **OK** (probado sobre la consola: sube, valida, migra la config y arranca el daemon) |
+| 8 | Un cliente que entra tarde decodifica | **OK** (0,58-0,83 s con `repeat-headers`) |
+| - | Solo un encoder en marcha | **OK** (verificado por el recuento de procesos) |
+| - | Un solo daemon | **OK** (bug encontrado y corregido: el lock con PID) |
+
+### Pendiente
+
+**Los botones** (que A confirme, que B salga y que la cruceta mueva) no se pueden verificar sin el
+mando en la mano: la tabla de indices sale de `es_input.cfg` y es autoritativa, pero falta la
+comprobacion en la consola real. Queda a la espera de que el usuario este delante.
+
+### Bugs reales encontrados durante la verificacion
+
+1. **El daemon no era singleton**: dos instancias se peleaban por el socket y el panel mostraba
+   `off` mientras se emitia. Corregido con un lock por PID.
+2. **El rojo del framebuffer es `(253,0,0)`**, no `(255,0,0)`: una comparacion exacta del detector
+   nunca detectaba el marcador (esto rompia el banco entero).
+3. **Sin `repeat-headers` un cliente que entra tarde no decodifica** (bug del producto, no del
+   banco).
