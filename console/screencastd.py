@@ -1,0 +1,571 @@
+#!/usr/bin/env python3
+"""ScreenStream - daemon.
+
+Es el dueno del encoder: arranca ffmpeg, lo vigila, lo reconfigura y expone
+un socket de control con un protocolo JSON. La interfaz (pygame) es un
+cliente de ese socket, y el daemon sobrevive a que la interfaz se cierre:
+el stream sigue emitiendo cuando el usuario vuelve a EmulationStation.
+
+Importante: el daemon NO esta en el camino de los datos. ffmpeg escribe
+directo al transporte (udp/http/tcp) y el daemon solo lo vigila y lee sus
+metricas del fichero -progress. Asi no se anade búfer ni se corre riesgo de
+corromper el MPEG-TS.
+
+Vive en la consola en: /userdata/screenstream/screencastd.py
+"""
+
+import collections
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+import sscfg
+import ssclients
+import ssmetrics
+import ssproto
+
+CONFIG_PATH = "/userdata/screenstream/config.json"
+SOCK_PATH = "/var/run/screenstream.sock"
+LOCK_PATH = "/var/run/screenstream.pid"
+PROGRESS_PATH = "/tmp/screenstream-progress.txt"
+DISCOVER_PORT = 8007
+METRICS_INTERVAL = 0.5
+BACKOFF = (1, 2, 4, 8, 30)
+
+
+def _pid_alive(pid):
+    return os.path.exists("/proc/%d" % int(pid))
+
+
+def acquire_lock(lock_path=LOCK_PATH):
+    """Solo puede haber un daemon: si el lock lo tiene un proceso vivo, se
+    devuelve False y este proceso no debe arrancar.
+
+    Sin esto, dos daemons se pelean por el socket: el segundo lo rebinda
+    (y el primero se queda con el encoder), el panel habla con el que no
+    tiene el encoder y muestra 'off' mientras se esta emitiendo.
+    """
+    try:
+        with open(lock_path) as fh:
+            pid = int((fh.read() or "0").strip())
+    except (OSError, ValueError):
+        pid = 0
+    if pid and _pid_alive(pid):
+        return False
+    with open(lock_path, "w") as fh:
+        fh.write(str(os.getpid()))
+    return True
+
+
+def release_lock(lock_path=LOCK_PATH):
+    try:
+        os.unlink(lock_path)
+    except OSError:
+        pass
+
+
+def build_command(cfg, progress_path=PROGRESS_PATH):
+    """Construye la linea de ffmpeg. Es una lista de argumentos: nunca se
+    pasa por un shell."""
+    fps = int(cfg["fps"])
+    gop = int(cfg["gop"])
+    port = int(cfg["port"])
+
+    # Sin filtro `realtime`: el benchmark dio ~130 ms menos de latencia sin
+    # el y subio el fps real de 29,9 a 30,3.
+    filt = "settb=AVTB,setpts=N/%d/TB,fps=%d,format=yuv420p" % (fps, fps)
+
+    cmd = [
+        "ffmpeg", "-hide_banner", "-loglevel", "warning",
+        "-f", "fbdev", "-framerate", str(fps), "-i", "/dev/fb0",
+        "-vf", filt,
+        "-c:v", "libx264", "-preset", str(cfg["preset"]),
+        "-tune", "zerolatency", "-bf", "0", "-g", str(gop), "-r", str(fps),
+        # repeat-headers: sin esto un cliente que entra con el stream ya
+        # iniciado se queda sin SPS/PPS y no decodifica nunca.
+        "-x264opts", "repeat-headers",
+        "-profile:v", "baseline", "-pix_fmt", "yuv420p",
+        "-flush_packets", "1", "-muxdelay", "0", "-muxpreload", "0",
+        "-progress", str(progress_path),
+    ]
+
+    mode = cfg["mode"]
+    if mode == "udp":
+        cmd += ["-f", "mpegts",
+                "udp://%s:%d?pkt_size=1316&flush_packets=1" % (cfg["target"], port)]
+    elif mode == "http":
+        cmd += ["-listen", "1", "-f", "mpegts",
+                "http://0.0.0.0:%d/stream.ts" % port]
+    elif mode == "tcp":
+        cmd += ["-listen", "1", "-f", "h264",
+                "tcp://0.0.0.0:%d?listen=1" % port]
+    else:
+        raise ValueError("modo desconocido: %r" % (mode,))
+    return cmd
+
+
+def port_in_use(port):
+    """True si el puerto ya esta ocupado (no lo abre el daemon)."""
+    try:
+        out = subprocess.run(["ss", "-lnt"], capture_output=True, text=True,
+                             timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return (":%d " % int(port)) in out.replace("\t", " ")
+
+
+def encoder_pids(proc_root="/proc"):
+    """PIDs de los ffmpeg que estan leyendo fbdev.
+
+    En modo UDP ffmpeg no abre ningun puerto local (envia a destino:port),
+    asi que mirar los puertos no sirve: hay que mirar los procesos.
+    """
+    pids = []
+    try:
+        entries = os.listdir(proc_root)
+    except OSError:
+        return pids
+    for entry in entries:
+        if not entry.isdigit():
+            continue
+        try:
+            with open(os.path.join(proc_root, entry, "cmdline"), "rb") as fh:
+                cmd = fh.read().replace(b"\0", b" ").decode("utf-8", "replace")
+        except OSError:
+            continue
+        if "ffmpeg" in cmd and "fbdev" in cmd:
+            pids.append(entry)
+    return sorted(pids, key=int)
+
+
+def detect_console_ip():
+    """IP de la consola en la red (para las URLs que se le enseñan al
+    usuario)."""
+    try:
+        out = subprocess.run(["ip", "-4", "-o", "addr", "show", "scope", "global"],
+                             capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 4:
+            return parts[3].split("/")[0]
+    return ""
+
+
+class Daemon:
+    def __init__(self, config_path=CONFIG_PATH, sock_path=SOCK_PATH,
+                 progress_path=PROGRESS_PATH, discover_port=DISCOVER_PORT,
+                 console_ip=None, url_path=None):
+        self.config_path = config_path
+        self.sock_path = sock_path
+        self.progress_path = progress_path
+        self.discover_port = discover_port
+        self.console_ip = console_ip if console_ip is not None else detect_console_ip()
+        self.url_path = url_path or os.path.join(os.path.dirname(config_path),
+                                                 "url.txt")
+
+        self.cfg, self.cfg_errors = sscfg.load_config(config_path)
+        self.state = "off"
+        self.last_error = None
+        self.metrics = {}
+        self.client = None
+        self.announced = collections.deque(maxlen=10)
+        self.encoder_restarts = 0
+        self.started_at = None
+
+        # Si el stream debe seguir emitting. Todo el ciclo de vida gira
+        # alrededor de esta bandera: sin ella, un cambio de parametro
+        # encendia un stream apagado y el backoff del supervisor pisaba un
+        # stop del usuario (el panel decia 'apagado' mientras se emitia).
+        self._wanted = False
+
+        self._proc = None
+        self._lock = threading.RLock()
+        self._stop = threading.Event()
+        self._subscribers = []
+        self._last_pushed = None
+
+    # ---------------------------------------------------------------- estado
+    def status(self):
+        with self._lock:
+            m = self.metrics or {}
+            return {
+                "state": self.state,
+                "mode": self.cfg["mode"],
+                "target": self.cfg["target"],
+                "port": self.cfg["port"],
+                "fps": self.cfg["fps"],
+                "gop": self.cfg["gop"],
+                "preset": self.cfg["preset"],
+                "swap_ab": self.cfg["swap_ab"],
+                "bitrate_kbps": m.get("bitrate_kbps", 0.0),
+                "fps_measured": m.get("fps", 0.0),
+                "frame": m.get("frame", 0),
+                "dup_frames": m.get("dup_frames", 0),
+                "drop_frames": m.get("drop_frames", 0),
+                "client": self.client,
+                "uptime_s": int(time.time() - self.started_at) if self.started_at else 0,
+                "encoder_restarts": self.encoder_restarts,
+                "last_error": self.last_error,
+                "console_ip": self.console_ip,
+                "config_errors": list(self.cfg_errors),
+            }
+
+    def clients(self):
+        with self._lock:
+            return [{"ip": ip, "seen": seen} for ip, seen in reversed(self.announced)]
+
+    # -------------------------------------------------------- suscriptores
+    def _suscribir(self, conn):
+        with self._lock:
+            self._subscribers.append(conn)
+        self._notificar()
+
+    def _desuscribir(self, conn):
+        with self._lock:
+            if conn in self._subscribers:
+                self._subscribers.remove(conn)
+
+    def _notificar(self):
+        """Empuja el estado a los suscriptores si ha cambiado. Un suscriptor
+        que se ha ido se quita solo."""
+        with self._lock:
+            estado = self.status()
+            if estado == self._last_pushed:
+                return
+            self._last_pushed = estado
+            suscriptores = list(self._subscribers)
+        for conn in suscriptores:
+            try:
+                conn.sendall(ssproto.format_response(
+                    {"event": "status", "data": estado}).encode())
+            except OSError:
+                self._desuscribir(conn)
+
+    def _escribir_url(self):
+        """Deja la URL en un fichero: el usuario puede leerla por SMB sin
+        depender de la pantalla."""
+        try:
+            with open(self.url_path, "w") as fh:
+                fh.write(self.vlc_url() + "\n")
+        except OSError:
+            pass
+
+    def vlc_url(self):
+        """La URL que hay que abrir en el reproductor de la TV."""
+        mode = self.cfg["mode"]
+        port = int(self.cfg["port"])
+        if mode == "udp":
+            return "udp://@:%d" % port
+        if mode == "tcp":
+            return "tcp://%s:%d" % (self.console_ip, port)
+        return "http://%s:%d/stream.ts" % (self.console_ip, port)
+
+    # ------------------------------------------------------------- encoder
+    def start(self):
+        with self._lock:
+            if self._stop.is_set():
+                return {"ok": False, "error": "el daemon se esta apagando"}
+            if self._proc is not None and self._proc.poll() is None:
+                self._wanted = True
+                return {"ok": True, "already": True}
+            self.last_error = None
+
+            if self.cfg["mode"] == "udp" and not self.cfg["target"]:
+                self.state = "error"
+                self.last_error = "sin destino UDP: announces el cliente o pon una IP"
+                return {"ok": False, "error": self.last_error}
+
+            # Otro encoder en marcha (otra instancia, el banco, uno manual):
+            # dos emisores al mismo destino revientan el demuxer del cliente.
+            otros = encoder_pids()
+            if otros:
+                self.state = "error"
+                self.last_error = "ya hay otro encoder en marcha (pid %s)" % ",".join(otros)
+                return {"ok": False, "error": self.last_error}
+
+            if port_in_use(self.cfg["port"]):
+                self.state = "error"
+                self.last_error = "el puerto %d ya esta ocupado" % self.cfg["port"]
+                return {"ok": False, "error": self.last_error}
+
+            try:
+                cmd = build_command(self.cfg, self.progress_path)
+            except (KeyError, ValueError) as exc:
+                self.state = "error"
+                self.last_error = str(exc)
+                return {"ok": False, "error": self.last_error}
+
+            try:
+                self._proc = subprocess.Popen(cmd, start_new_session=True,
+                                              stdout=subprocess.DEVNULL,
+                                              stderr=subprocess.DEVNULL)
+            except OSError as exc:
+                self.state = "error"
+                self.last_error = "no se pudo arrancar ffmpeg: %s" % exc
+                return {"ok": False, "error": self.last_error}
+
+            self._wanted = True
+            self.state = "on"
+            self.started_at = time.time()
+            threading.Thread(target=self._supervise, daemon=True).start()
+        self._escribir_url()
+        return {"ok": True}
+
+    def stop(self):
+        with self._lock:
+            self._wanted = False
+            proc = self._proc
+            self._proc = None
+            self.state = "off"
+            self.started_at = None
+        if proc is not None and proc.poll() is None:
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            except OSError:
+                proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                except OSError:
+                    proc.kill()
+        self._escribir_url()
+        return {"ok": True}
+
+    def restart(self):
+        self.stop()
+        time.sleep(0.5)
+        return self.start()
+
+    def _supervise(self):
+        """Vigila ffmpeg: si muere, lo relanza con backoff."""
+        delay = 0
+        while not self._stop.is_set():
+            with self._lock:
+                proc = self._proc
+            if proc is None:
+                return
+            code = proc.wait()
+            if self._stop.is_set():
+                return
+            with self._lock:
+                if self._proc is not proc:
+                    return
+                self.encoder_restarts += 1
+                self.state = "error"
+                self.last_error = "ffmpeg termino con codigo %s" % code
+                self._proc = None
+            delay = BACKOFF[min(delay, len(BACKOFF) - 1)]
+            # espera interrumpible: si el daemon se apaga, no esperamos
+            if self._stop.wait(delay):
+                return
+            delay = min(delay + 1, len(BACKOFF) - 1)
+            if not self._wanted:
+                # el usuario ha parado el stream mientras esperaban: no se
+                # vuelve a encender solo
+                return
+            self.start()
+
+    # -------------------------------------------------------------- config
+    def set(self, key, value):
+        with self._lock:
+            if key not in sscfg.DEFAULT_CONFIG:
+                return {"ok": False, "error": "clave desconocida: %r" % (key,)}
+            # si el stream esta apagado, un cambio de parametro NO debe
+            # encenderlo: el usuario paró el stream y sigue queriendo eso
+            estaba_on = self._wanted and self._proc is not None and self._proc.poll() is None
+            candidate = dict(self.cfg)
+            candidate[key] = value
+            clean, errors = sscfg.validate(candidate)
+            if errors:
+                return {"ok": False, "error": "; ".join(errors)}
+            self.cfg = clean
+            sscfg.save_config(self.config_path, clean)
+        # los cambios que afectan al flujo reinician el encoder, pero solo
+        # si estaba encendido
+        if key in ("mode", "target", "port", "fps", "gop", "preset") and estaba_on:
+            self.restart()
+        else:
+            self._escribir_url()
+        return {"ok": True}
+
+    # ------------------------------------------------------------ metricas
+    def _metrics_loop(self):
+        while not self._stop.is_set():
+            data = ssmetrics.read_progress(self.progress_path)
+            if data:
+                with self._lock:
+                    self.metrics = data
+            self._refresh_client()
+            self._notificar()
+            self._stop.wait(METRICS_INTERVAL)
+
+    def _refresh_client(self):
+        mode = self.cfg["mode"]
+        port = int(self.cfg["port"])
+        if mode == "udp":
+            # en udp no hay conexion que mirar: el destino es el que se
+            # configuro, y la ultima IP que se anuncio.
+            with self._lock:
+                self.client = self.cfg["target"] or (self.announced[-1] if self.announced else None)
+        else:
+            peer = ssclients.peer_from_proc(port)
+            with self._lock:
+                self.client = peer
+
+    # --------------------------------------------------------- descubrimiento
+    def _anunciar(self, ip):
+        """Un cliente se anuncia: pasa a ser el destino y se reinicia el
+        encoder. El reinicio va FUERA del lock: si no, el daemon deja de
+        responder durante los segundos que tarda en morir el encoder."""
+        with self._lock:
+            ahora = time.time()
+            self.announced = collections.deque(
+                [x for x in self.announced if x[0] != ip] + [(ip, ahora)],
+                maxlen=10)
+            if self.cfg["target"] == ip:
+                return
+            self.cfg = dict(self.cfg, target=ip)
+            sscfg.save_config(self.config_path, self.cfg)
+        self.restart()
+
+    def _discover_loop(self):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(("0.0.0.0", self.discover_port))
+        sock.settimeout(2.0)
+        while not self._stop.is_set():
+            try:
+                data, addr = sock.recvfrom(2048)
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            ip = addr[0]
+            self._anunciar(ip)
+
+    # ------------------------------------------------------------- socket
+    def serve_forever(self):
+        """Sirve el socket de control. Lanza los hilos de metricas y de
+        descubrimiento y acepta conexiones hasta que se le para."""
+        try:
+            os.unlink(self.sock_path)
+        except OSError:
+            pass
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        server.bind(self.sock_path)
+        os.chmod(self.sock_path, 0o600)
+        server.listen(8)
+        server.settimeout(2.0)
+
+        threading.Thread(target=self._metrics_loop, daemon=True).start()
+        threading.Thread(target=self._discover_loop, daemon=True).start()
+
+        while not self._stop.is_set():
+            try:
+                conn, _ = server.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            threading.Thread(target=self._serve_conn, args=(conn,), daemon=True).start()
+
+    def _serve_conn(self, conn):
+        subscribed = False
+        try:
+            with conn:
+                conn.settimeout(30)
+                buf = b""
+                while not self._stop.is_set():
+                    try:
+                        chunk = conn.recv(4096)
+                    except socket.timeout:
+                        if subscribed:
+                            continue
+                        break
+                    if not chunk:
+                        break
+                    buf += chunk
+                    while b"\n" in buf:
+                        line, buf = buf.split(b"\n", 1)
+                        try:
+                            req = ssproto.parse_request(line.decode("utf-8", "replace"))
+                        except ssproto.ProtocolError as exc:
+                            conn.sendall(ssproto.format_response(
+                                {"ok": False, "error": str(exc)}).encode())
+                            continue
+                        if req["cmd"] == "subscribe":
+                            subscribed = True
+                            self._suscribir(conn)
+                            continue
+                        conn.sendall(ssproto.format_response(
+                            self._dispatch(req)).encode())
+        except OSError:
+            pass
+        finally:
+            if subscribed:
+                self._desuscribir(conn)
+
+    def _dispatch(self, req):
+        cmd = req["cmd"]
+        if cmd == "status":
+            return self.status()
+        if cmd == "start":
+            return self.start()
+        if cmd == "stop":
+            return self.stop()
+        if cmd == "set":
+            if "key" not in req:
+                return {"ok": False, "error": "falta 'key'"}
+            return self.set(req["key"], req.get("value"))
+        if cmd == "clients":
+            return {"clients": self.clients(), "url": self.vlc_url()}
+        if cmd == "url":
+            return {"url": self.vlc_url()}
+        return {"ok": False, "error": "comando desconocido: %r" % (cmd,)}
+
+    def shutdown(self):
+        self._wanted = False
+        self._stop.set()
+        self.stop()
+        try:
+            os.unlink(self.sock_path)
+        except OSError:
+            pass
+
+
+def main():
+    if not acquire_lock(LOCK_PATH):
+        sys.stderr.write("screenstream: ya hay un daemon en marcha "
+                         "(borra %s si crees que no es cierto)\n" % LOCK_PATH)
+        sys.exit(1)
+
+    daemon = Daemon()
+    if daemon.cfg_errors:
+        sys.stderr.write("screenstream: config con avisos: %s\n"
+                         % "; ".join(daemon.cfg_errors))
+
+    def on_signal(signum, frame):
+        daemon.shutdown()
+        release_lock()
+        sys.exit(0)
+
+    signal.signal(signal.SIGTERM, on_signal)
+    signal.signal(signal.SIGINT, on_signal)
+
+    try:
+        daemon.serve_forever()
+    finally:
+        release_lock()
+
+
+if __name__ == "__main__":
+    main()

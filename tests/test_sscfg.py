@@ -1,0 +1,70 @@
+"""Tests de la configuracion de ScreenStream (config.json)."""
+
+import json
+
+import sscfg
+
+
+def test_config_corrupta_cae_a_los_defaults(tmp_path):
+    p = tmp_path / "config.json"
+    p.write_text("{ esto no es json")
+    cfg, avisos = sscfg.load_config(str(p))
+    assert cfg == sscfg.DEFAULT_CONFIG
+    assert avisos and "json" in avisos[0].lower()
+
+
+def test_config_inexistente_no_es_error(tmp_path):
+    cfg, avisos = sscfg.load_config(str(tmp_path / "no-existe.json"))
+    assert cfg == sscfg.DEFAULT_CONFIG
+    assert avisos == []
+
+
+def test_valida_rangos():
+    cfg, errs = sscfg.validate({"mode": "nope", "port": 99999, "fps": 0, "gop": 500})
+    assert cfg["mode"] == "udp"
+    assert cfg["port"] == 8008 and cfg["fps"] == 30 and cfg["gop"] == 6
+    assert len(errs) == 4
+
+
+def test_valida_acepta_un_target_vacio():
+    cfg, errs = sscfg.validate({"target": ""})
+    assert cfg["target"] == ""
+    assert errs == []
+
+
+def test_valida_acepta_multicast():
+    cfg, errs = sscfg.validate({"target": "239.255.42.99"})
+    assert cfg["target"] == "239.255.42.99"
+    assert errs == []
+
+
+def test_valida_rechaza_un_target_invalido():
+    cfg, errs = sscfg.validate({"target": "no-es-una-ip"})
+    assert cfg["target"] == ""
+    assert len(errs) == 1
+
+
+def test_guardado_atomico(tmp_path):
+    p = tmp_path / "config.json"
+    sscfg.save_config(str(p), dict(sscfg.DEFAULT_CONFIG, gop=12))
+    assert sscfg.load_config(str(p))[0]["gop"] == 12
+    assert not (tmp_path / "config.json.tmp").exists()
+
+
+def test_guardado_y_relectura_conservan_todos_los_campos(tmp_path):
+    p = tmp_path / "config.json"
+    cfg = dict(sscfg.DEFAULT_CONFIG, mode="http", port=9000, fps=24, preset="superfast",
+               target="192.168.1.5", swap_ab=True)
+    sscfg.save_config(str(p), cfg)
+    leida, avisos = sscfg.load_config(str(p))
+    assert avisos == []
+    assert leida == cfg
+
+
+def test_el_json_guardado_es_legible():
+    import tempfile, os
+    d = tempfile.mkdtemp()
+    p = os.path.join(d, "config.json")
+    sscfg.save_config(p, dict(sscfg.DEFAULT_CONFIG))
+    with open(p) as fh:
+        assert json.load(fh)["mode"] == "udp"

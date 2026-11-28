@@ -22,32 +22,41 @@ if [ -n "$PASS" ]; then
     trap 'rm -f "$_ASKPASS"' EXIT
 fi
 
-ssh_script() { setsid ssh $SSH_OPTS "$USER@$HOST" 'sh -s' 2>&1 <<< "$1" | grep -vE "WARNING: connection|post-quantum|store now|openssh.com|Warning: Permanently added" || true; }
+ssh_run() { setsid ssh $SSH_OPTS "$USER@$HOST" 'sh -s' 2>&1 <<< "$1" | grep -vE "WARNING: connection|post-quantum|store now|openssh.com|Warning: Permanently added" || true; }
 
-say "parando el stream ..."
-ssh_script '
+say "parando el daemon y el encoder ..."
+ssh_run '
 for p in /proc/[0-9]*; do
     [ -r "$p/cmdline" ] || continue
-    cmd=$(tr "\0" " " < "$p/cmdline" 2>/dev/null)
-    case "$cmd" in
-        *screenstream/stream.sh*|*screenstream/discover.py*)
+    c=$(tr "\0" " " < "$p/cmdline" 2>/dev/null)
+    case "$c" in
+        *screenstream/screencastd.py*|*screenstream/ui.py*|*screenstream/stream.sh*|*screenstream/discover.py*|*fbdev*)
             kill -KILL "${p#/proc/}" 2>/dev/null ;;
     esac
 done
-for p in $(pgrep -f "ffmpeg.*fbdev" 2>/dev/null); do kill -KILL "$p" 2>/dev/null; done
-rm -f /var/run/screenstream.pid /var/run/screenstream.discover.pid
-echo OK' | grep -q OK || die "no se pudo parar el stream"
+rm -f /var/run/screenstream.pid /var/run/screenstream.discover.pid /var/run/screenstream.sock
+echo OK' | grep -q OK || die "no se pudo parar el daemon"
 
 say "borrando los ficheros ..."
-ssh_script '
+ssh_run '
+rm -f /userdata/screenstream/sscfg.py
+rm -f /userdata/screenstream/ssmetrics.py
+rm -f /userdata/screenstream/ssclients.py
+rm -f /userdata/screenstream/ssproto.py
+rm -f /userdata/screenstream/screencastd.py
+rm -f /userdata/screenstream/ui.py
+rm -f /userdata/screenstream/layout.py
+rm -f /userdata/screenstream/inputmap.py
 rm -f /userdata/screenstream/stream.sh
 rm -f /userdata/screenstream/discover.py
+rm -f /userdata/screenstream/config.json
 rm -f /userdata/roms/ports/ScreenStream.sh
 rm -f /userdata/roms/ports/images/ScreenStream-image.png
 rm -f /userdata/roms/ports/images/ScreenStream-thumb.png
-rm -f /var/run/screenstream.suspendmode
+rm -f /tmp/screenstream-progress.txt
 rmdir /userdata/screenstream 2>/dev/null
 echo OK' | grep -q OK || die "no se pudieron borrar los ficheros"
 
-say "hecho. La entrada ScreenStream sigue en el gamelist.xml de Ports,"
-say "puedes borrarla a mano de /userdata/roms/ports/gamelist.xml"
+say "hecho."
+say "La entrada ScreenStream puede seguir en el gamelist.xml de Ports;"
+say "borrala a mano de /userdata/roms/ports/gamelist.xml si quieres."

@@ -1,5 +1,115 @@
 # Changelog
 
+## 0.3.0 — 2026-11-28
+
+### Añadido
+
+- **`screencastd.py`**: daemon que es dueño del encoder. Arranca ffmpeg, lo vigila (lo relanza
+  con backoff 1→2→4→8→30 s si muere), expone un **socket Unix de control** con protocolo JSON
+  (`status`, `start`, `stop`, `set`, `clients`, `subscribe`) y gestiona el descubrimiento de
+  clientes por `udp/8007`.
+- El daemon **no está en el camino de los datos**: ffmpeg escribe directo al transporte. Así no se
+  añade búfer (el pipe de 64 KB serían ~170 ms) ni se corre riesgo de corromper el MPEG-TS al
+  reensamblar paquetes TS.
+- Las métricas del panel salen del `-progress` del propio ffmpeg (`frame`, `fps`, `bitrate`,
+  `dup_frames`, `drop_frames`), no de estimaciones.
+- El cliente conectado se averigua en `/proc/net/tcp` (o es la última IP anunciada, en modo UDP).
+- `sscfg.py`: `config.json` con carga tolerante a fallos, validación por rangos y escritura
+  atómica. Si el fichero está corrupto, la consola se queda sin stream pero explica por qué.
+- **`ui.py`**: la interfaz de la consola, a pantalla completa y con el mando. Muestra el estado
+  real (ON/OFF/ERROR), el modo, el destino, el puerto, el bitrate y los fps de verdad, el cliente
+  conectado y **la URL exacta que hay que abrir en el reproductor de la TV**. Se enciende y apaga
+  con A, se sale con B (el stream sigue), START abre la ayuda y SELECT el diagnóstico. Los campos
+  (modo, destino, puerto, FPS, GOP) se cambian con la cruceta.
+- `layout.py` e `inputmap.py`: lógica pura, sin pygame, para poder testearla en un PC normal.
+- `install.sh` instala la v0.3.0, migra la configuración suelta de la v0.2.0 a `config.json` y
+  retira los ficheros que el daemon sustituye.
+
+### Corregido
+
+Bugs de ciclo de vida (los tres tenian la misma causa: al daemon le faltaba un "estado deseado"):
+
+- **Un cambio de parametro encendia un stream apagado.** Ahora hay una bandera `_wanted`: si el
+  stream esta apagado, cambiar el FPS o el GOP **no** lo enciende.
+- **El backoff del supervisor pisaba un stop del usuario**: si ffmpeg moria solo y el usuario
+  paraba el stream durante la espera, el encoder volvia solo. Ahora la espera es interrumpible y
+  respeta la intencion del usuario.
+- **Apagar el daemon podia dejar un encoder huerfano** que ocupaba el puerto para siempre. Ahora
+  `start()` rechaza arrancar si el daemon se esta apagando.
+
+- **El daemon ahora es singleton**: si ya hay uno en marcha, el segundo se niega a arrancar en vez
+  de robarle el socket. Antes, dos daemons se peleaban por `/var/run/screenstream.sock`: el segundo
+  lo rebindaba y el panel hablaba con el que no tenia el encoder, mostrando `off` mientras se
+  estaba emitiendo.
+- **El descubrimiento no bloqueaba el daemon**: reiniciar el encoder con el lock cogido dejaba al
+  panel sin respuesta durante 5 s ("el daemon no responde"). El reinicio va fuera del lock.
+- **La deteccion de "otro encoder" no funcionaba en UDP** (en UDP no se abre ningun puerto local):
+  ahora se buscan los procesos ffmpeg que leen fbdev en `/proc`.
+- **`subscribe` era un adorno**: ahora el daemon empuja el estado a los suscriptores cuando cambia.
+- **El editor de la IP de destino** (4 octetos) y la **pantalla de ayuda** se añadieron al panel.
+- **El panel puede arrancar el daemon** si se ha caido, y avisa de que se ha conectado el mando.
+- El boton **Y** hace lo que dice el spec (diagnostico) en vez de cambiar valores a escondidas.
+- Textos largos (errores, URLs) ya no se salen de la pantalla.
+
+### Añadido
+
+- `console/ipedit.py` y `console/uiactions.py`: logica pura (sin pygame) para el editor de IP y el
+  despacho de acciones, testeable en un PC normal.
+- `tools/gamelist_entry.py`: escribe la entrada del menu Ports, para que `install.sh` deje la
+  aplicacion lista para usar en una consola limpia.
+- 45 tests nuevos (116 en total): ciclo de vida del daemon, suscriptores, detector de encoders,
+  editor de IP, acciones y geometria del layout.
+
+### Verificado en la consola
+
+- `start` por el socket → `state: on`, 1842 kbps, **30,53 fps** (subida real frente a 29,9 con el
+  filtro `realtime`), exactamente **1 encoder** en marcha.
+- El stream **sobrevive a la desconexión del cliente**: el encoder sigue con los frames
+  subiendo.
+- Un cliente que entra con el stream ya iniciado decodifica en **0,58-0,83 s** (con
+  `repeat-headers` y sondeo mínimo). Sin `repeat-headers` se quedaba en `non-existing PPS 0`.
+
+## 0.2.1 — 2026-11-28
+
+### Corregido
+
+- **`-x264opts repeat-headers`**: sin esto, un cliente UDP que se unía con el stream ya
+  iniciado se quedaba sin los parameter sets (SPS/PPS) y **no decodificaba nunca**
+  (`non-existing PPS 0 referenced`). Una TV que conectase después de empezar el stream se
+  quedaba en negro. Ahora las cabeceras se repiten en cada keyframe.
+
+### Optimizado
+
+Banco de latencia (`tools/latency-bench.sh`, método del marcador de color, sin artefactos):
+
+| variante | latencia | bitrate | fps |
+|---|---|---|---|
+| gop4 | 0,982 s | 3568 kbps | 29,89 |
+| gop6 | 0,969 s | 2421 kbps | 29,88 |
+| gop12 | 0,971 s | 1820 kbps | 29,89 |
+| **realtimeoff_gop6** | **0,865 s** | 2674 kbps | 30,27 |
+| superfast_gop6 | 1,085 s | 1649 kbps | 29,86 |
+| fps24_gop6 | 1,153 s | 320 kbps | 23,90 |
+
+Confirmado en una segunda ronda: `realtimeoff_gop6` 0,841 s frente a `gop6` 1,012 s.
+
+Conclusiones aplicadas como default:
+
+- **Quitar el filtro `realtime`**: ahorra ~130 ms de forma reproducible y sube el fps real de
+  29,9 a 30,3. El filtro alinea los timestamps con el reloj de pared, pero ese coste no compensa
+  en un stream en vivo.
+- **`-g 6`**: el GOP apenas afecta a la latencia (0,982 / 0,969 / 0,971 s para 4 / 6 / 12),
+  afecta a la **recuperación** tras perder un paquete (200 ms en vez de 400) y al bitrate
+  (3568 / 2421 / 1820 kbps). gop 6 es el punto dulce.
+- `superfast` da menos bitrate (1649 kbps) pero más latencia (1,085 s): codifica más despacio.
+- 24 fps es lo peor de todo: 1,153 s.
+
+### Añadido
+
+- `tools/latency-bench.sh`: banco de pruebas de latencia (variantes de encoder).
+- `tools/red-detector.py`: detector del frame rojo sobre video crudo (el filtro `select` de ffmpeg
+  no sirve: su parser se come un nivel de escape y parte la expresión por las comas).
+
 ## 0.2.0 — 2026-11-28
 
 Primera versión pública.

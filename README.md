@@ -2,10 +2,47 @@
 
 Envía la pantalla de tu consola KNULLI a una TV, un monitor o un PC **por WiFi**, en tiempo real.
 
-![VLC recebendo o stream da consola](docs/vlc-snapshot.png)
+![El panel de ScreenStream en la consola](docs/console-ui.png)
 
 En la consola solo hay un puerto HDMI, así que el cable es una opción — pero si la consola está
-en una repisa y la TV en el sofá, esto te salva. La latencia baja de **0,5 s** en UDP.
+en una repisa y la TV en el sofá, esto te salva. La latencia baja de **~0,9 s** en UDP.
+
+---
+
+## La interfaz
+
+`START → Ports → ScreenStream` abre un panel a pantalla completa en la propia consola:
+
+| | |
+|---|---|
+| **A** | encender / apagar el stream |
+| **B** | salir a EmulationStation (**el stream sigue emitiendo**) |
+| **START** | ayuda: cómo verlo en la TV |
+| **SELECT** | diagnóstico (frames, dup/drop, reinicios, uptime) |
+| **← →** | recorrer los campos (fila horizontal) |
+| **↑ ↓** | cambiar el valor del campo |
+| **L1 / R1** | valor ±1 |
+| **X** | rotar el destino UDP entre los clientes anunciados |
+
+El panel muestra el estado real (ON/OFF/ERROR), el modo, el destino, el puerto, el **bitrate y los
+fps de verdad**, el cliente conectado y **la URL exacta que hay que abrir en el reproductor de la
+TV**.
+
+---
+
+## Qué es lo que hay debajo
+
+- **`screencastd.py`** — el daemon. Es dueño del encoder (lo arranca, lo vigila, lo relanza con
+  backoff si muere) y expone un **socket Unix de control** con protocolo JSON. Sobrevive a que la
+  interfaz se cierre: puedes salir a EmulationStation, jugar, y la TV sigue mostrando la consola.
+- **`ui.py`** — la app pygame. Es un cliente del socket: pide el estado, manda los cambios y
+  dibuja. Redibuja solo cuando algo cambia (escribir 1,2 MB por frame en `fb0` son 37 MB/s y el
+  encoder ya ocupa un núcleo).
+- **`layout.py` / `inputmap.py`** — lógica pura, sin pygame, para poder testearla en un PC normal.
+
+**El daemon no está en el camino de los datos.** ffmpeg escribe directo al transporte: si el
+daemon reenviara el MPEG-TS, el pipe de 64 KB añadiría ~170 ms de búfer y habría que reensamblar
+paquetes TS (riesgo de corrupción). Las métricas salen del `-progress` del propio ffmpeg.
 
 ---
 
@@ -13,8 +50,8 @@ en una repisa y la TV en el sofá, esto te salva. La latencia baja de **0,5 s** 
 
 - Captura el framebuffer de la consola (`/dev/fb0`) y lo codifica a **H.264** con x264.
 - Lo envía por la red de tres formas: **UDP** (unicast), **HTTP** o **TCP**.
-- Aparece en EmulationStation como **START → Ports → ScreenStream**: lo lanzas para encenderlo
-  y lo vuelves a lanzar para apagarlo.
+- **START → Ports → ScreenStream** abre el panel de control: se enciende y se apaga desde ahí, y
+  se cambian modo, destino, puerto, FPS y GOP.
 - La consola te muestra la **URL exacta** que tienes que abrir (también en
   `smb://<IP>/share/screenstream/url.txt`).
 
@@ -62,19 +99,13 @@ Para desinstalar: `./uninstall.sh`.
 
 ### 1. En la consola
 
-**START → Ports → ScreenStream**. La pantalla muestra:
+**START → Ports → ScreenStream** abre el panel de control. Ahí:
 
-```
-===== SCREENSTREAM =====
+- **A** enciende o apaga el stream.
+- **B** vuelve a EmulationStation. **El stream sigue emitiendo** (el daemon vive aparte).
+- El panel te dice el estado real, el bitrate, los fps y **la URL que hay que abrir en la TV**.
 
-  STREAM ACTIVO (udp)
-
-  En la TV:
-  vlc --network-caching=100 --clock-synchro=0 --avcodec-threads=1 \
-      --drop-late-frames --skip-frames udp://@:8008
-```
-
-Vuelve a lanzarlo para apagarlo.
+Los detalles de la interfaz están en [La interfaz](#la-interfaz).
 
 ### 2. En la TV
 
@@ -119,9 +150,14 @@ timestamps del contenedor ni del búfer del demuxer):
 
 | Modo | Latencia | Notas |
 |---|---|---|
-| **UDP** | **0,57 s** | unicast, WiFi 5 GHz |
+| **UDP** | **0,85 s** | unicast, WiFi 5 GHz (dos rondas: 0,865 y 0,841) |
 | HTTP | ~1,1 s | con los flags de VLC |
 | TCP | 3,81 s | el búfer del socket guarda segundos de vídeo si la pantalla está quieta |
+
+El banco también midió que **quitar el filtro `realtime`** del encoder ahorra ~130 ms de forma
+reproducible (0,865 s sin él frente a 0,969 s con él) y sube el fps real de 29,9 a 30,3. Y que el
+**GOP apenas afecta a la latencia** (0,982 / 0,969 / 0,971 s para 4 / 6 / 12): afecta a la
+*recuperación* tras perder un paquete (200 ms en vez de 400) y al bitrate (3568 / 2421 / 1820 kbps).
 
 Para reproducir la medición:
 
@@ -165,12 +201,22 @@ Red de referencia: 2,4 GHz de CPU, salida por UDP a 2,1 Mbit/s.
 ## Cómo está hecho
 
 ```
-console/stream.sh            daemon: fb0 -> x264 -> MPEG-TS -> udp | http | tcp
-console/discover.py          auto-descubrimiento del cliente (udp/8007)
-console/ports-ScreenStream.sh  entrada del menú Ports de EmulationStation
-install.sh / uninstall.sh    instalación por SSH
+```
+console/screencastd.py       daemon: ffmpeg, socket de control, metricas, descubrimiento
+console/ui.py                app pygame: lee el mando, habla con el socket, dibuja
+console/layout.py            layout puro (estado -> operaciones de dibujo)
+console/inputmap.py          mapa de entradas del mando (evento pygame -> accion)
+console/ScreenStream.sh      launcher de ES: asegura el daemon y abre la UI
+console/sscfg.py             config.json: carga, validacion, guardado atomico
+console/ssmetrics.py         metricas del encoder (fichero -progress de ffmpeg)
+console/ssclients.py         cliente conectado (parseo de /proc/net/tcp)
+console/ssproto.py           protocolo JSON del socket de control
+install.sh / uninstall.sh    instalacion por SSH
 tools/announce.sh            el cliente se anuncia a la consola
-tools/measure-latency.sh     medición de latencia con marcador
+tools/latency-bench.sh       banco de pruebas de latencia
+tools/red-detector.py        detector del frame rojo (video crudo)
+tests/                       tests (pytest, en un PC normal)
+```
 ```
 
 Detalles que costaron tiempo:
@@ -179,6 +225,17 @@ Detalles que costaron tiempo:
   el feedback del launcher va a un fichero, no a la pantalla.
 - **`pkill -f "ffmpeg..."` se mata a sí mismo** si el patrón aparece en su propia línea de
   comandos. En los scripts se mata por PID leyendo `/proc/*/cmdline`.
+- **Sin `-x264opts repeat-headers`**, un cliente que entra con el stream ya iniciado se queda sin
+  los parameter sets (SPS/PPS) y **no decodifica nunca** (`non-existing PPS 0 referenced`). Una TV
+  que conectase tarde se quedaba en negro.
+- **El filtro `select` de ffmpeg no sirve** para detectar frames: su parser se come un nivel de
+  escape y las comas de la expresión la parten en trozos. Por eso el detector lee video crudo.
+- **El rojo del framebuffer no es `(255,0,0)`** sino `(253,0,0)`: la conversión entrega 253 y una
+  comparación exacta nunca detectaría el marcador.
+- **Los 5 s que se ven al abrir un stream con ffmpeg no son latencia**, son su sondeo
+  (`analyzeduration`). Con `-analyzeduration 100000` el primer frame llega en 0,6 s.
+- El ancho de un texto se mide con la fuente real (0,723 em por carácter): estimarlo a ojo
+  sacaba el texto de la pantalla.
 - El demuxer MPEG-TS de ffmpeg tiene `analyzeduration=5s` por defecto: al medir con ffmpeg como
   receptor aparecen 5 s falsos de latencia.
 - El PCR del MPEG-TS son 33 bits: los timestamps epoch desbordan y dan measurements absurdos.
