@@ -99,19 +99,13 @@ Para desinstalar: `./uninstall.sh`.
 
 ### 1. En la consola
 
-**START → Ports → ScreenStream**. La pantalla muestra:
+**START → Ports → ScreenStream** abre el panel de control. Ahí:
 
-```
-===== SCREENSTREAM =====
+- **A** enciende o apaga el stream.
+- **B** vuelve a EmulationStation. **El stream sigue emitiendo** (el daemon vive aparte).
+- El panel te dice el estado real, el bitrate, los fps y **la URL que hay que abrir en la TV**.
 
-  STREAM ACTIVO (udp)
-
-  En la TV:
-  vlc --network-caching=100 --clock-synchro=0 --avcodec-threads=1 \
-      --drop-late-frames --skip-frames udp://@:8008
-```
-
-Vuelve a lanzarlo para apagarlo.
+Los detalles de la interfaz están en [La interfaz](#la-interfaz).
 
 ### 2. En la TV
 

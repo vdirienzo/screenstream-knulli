@@ -47,7 +47,7 @@ ping -c1 -W3 "$HOST" >/dev/null 2>&1 || die "no responde el ping a $HOST"
 ssh_do "echo ok" | grep -q ok || die "no puedo entrar por SSH en $USER@$HOST"
 
 say "subiendo los ficheros ..."
-for f in sscfg ssmetrics ssclients ssproto screencastd ui layout inputmap; do
+for f in sscfg ssmetrics ssclients ssproto screencastd ui layout inputmap ipedit uiactions; do
     setsid scp $SSH_OPTS "$HERE/console/$f.py" "$USER@$HOST:/userdata/screenstream/$f.py" </dev/null 2>&1 \
         | grep -vE "WARNING: connection|post-quantum|store now|openssh.com|Warning: Permanently added" || true
 done
@@ -94,6 +94,11 @@ else:
     for e in errs:
         print('  aviso:', e)
 PY"
+
+say "actualizando la entrada del menu Ports ..."
+setsid scp $SSH_OPTS "$HERE/tools/gamelist_entry.py" "$USER@$HOST:/userdata/screenstream/gamelist_entry.py" </dev/null 2>&1 \
+    | grep -vE "WARNING: connection|post-quantum|store now|openssh.com|Warning: Permanently added" || true
+ssh_run 'python3 /userdata/screenstream/gamelist_entry.py /userdata/roms/ports/gamelist.xml' || true
 
 say "retirando los ficheros de la v0.2.0 ..."
 ssh_run '

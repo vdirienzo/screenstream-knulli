@@ -10,6 +10,7 @@ Vive en la consola en: /userdata/screenstream/layout.py
 
 ANCHO = 640
 ALTO = 480
+MARGEN = 24
 
 FONDO = (0x12, 0x16, 0x1C)
 TEXTO = (0xF2, 0xF4, 0xF7)
@@ -47,6 +48,34 @@ ANCHO_POR_EM = 0.75
 
 def text_width(text, size):
     return int(len(str(text)) * size * ANCHO_POR_EM)
+
+
+def wrap_text(text, size, max_width):
+    """Parte un texto en lineas que caben en max_width px."""
+    palabras = str(text).split()
+    if not palabras:
+        return []
+    lineas = []
+    actual = ""
+    for palabra in palabras:
+        while text_width(palabra, size) > max_width:
+            # una palabra suelta mas larga que la caja: se recorta
+            corte = max(1, int(max_width / (size * ANCHO_POR_EM)) - 1)
+            if actual:
+                lineas.append(actual)
+                actual = ""
+            lineas.append(palabra[:corte] + "…")
+            palabra = palabra[corte:]
+        if not actual:
+            actual = palabra
+        elif text_width(actual + " " + palabra, size) <= max_width:
+            actual = actual + " " + palabra
+        else:
+            lineas.append(actual)
+            actual = palabra
+    if actual:
+        lineas.append(actual)
+    return lineas
 
 
 def rect(x, y, w, h, color=PANEL, fill=True, width=2):
@@ -122,13 +151,14 @@ def build_view(status, selected="mode", show_help=False):
         ops.append(texto(valor, x + 96, y, 17, TEXTO))
         y += 26
 
-    # la URL de VLC, destacada
-    ops.append(rect(x - 8, 236, 316, 34, color=PANEL, fill=True))
-    ops.append(texto("VLC  " + vlc_url(status), x, 246, 18, AZUL))
+    # la URL de VLC, destacada, a lo ancho de la pantalla (cabe entera)
+    ops.append(rect(MARGEN, 300, ANCHO - 2 * MARGEN, 36, color=PANEL, fill=True))
+    ops.append(texto("VLC  " + vlc_url(status), MARGEN + 8, 310, 18, AZUL))
 
     error = status.get("last_error")
     if error:
-        ops.append(texto("! " + str(error), x, 282, 15, ROJO))
+        for i, linea in enumerate(wrap_text("! " + str(error), 15, ANCHO - 2 * MARGEN)[:3]):
+            ops.append(texto(linea, MARGEN, 348 + i * 18, 15, ROJO))
 
     # fila de campos navegables: cada uno es una pieza, y el seleccionado se
     # resalta en la propia fila (sin un texto aparte que se solape)
@@ -140,6 +170,37 @@ def build_view(status, selected="mode", show_help=False):
         ops.append(texto(piece, x, 440, 16, VERDE if elegida else TENUE,
                          selected=elegida, field=campo))
         x += text_width(piece, 16) + 10
+    return ops
+
+
+def build_editor_view(ip, index, status):
+    """La pantalla del editor de la IP de destino: se ven los cuatro
+    octetos y el elegido sale resaltado."""
+    status = status or {}
+    ops = [rect(0, 0, ANCHO, ALTO, color=FONDO)]
+    ops.append(texto("DESTINO", 24, 16, 24, TEXTO))
+    ops.append(texto("EDITANDO LA IP", 24, 52, 16, TENUE))
+
+    octetos = str(ip).split(".")
+    x = 60
+    for i, octeto in enumerate(octetos):
+        elegido = i == index
+        ops.append(texto(octeto, x, 120, 48, VERDE if elegido else TEXTO,
+                         selected=elegido))
+        if elegido:
+            ops.append(rect(x - 8, 112, text_width(octeto, 48) + 16, 64,
+                            color=VERDE, fill=False, width=3))
+        x += text_width(octeto, 48) + 18
+        if i < len(octetos) - 1:
+            ops.append(texto(".", x - 14, 120, 48, TENUE))
+            x += 12
+
+    ops.append(texto("IP completa: %s" % ip, 24, 200, 18, TEXTO))
+    ops.append(texto("A: confirmar    B: cancelar", 24, 240, 18, TENUE))
+    ops.append(texto("← →  octeto      ↑ ↓  valor", 24, 272, 18, TENUE))
+    ops.append(texto("El destino actual es %s" % status.get("target", "-"),
+                     24, 320, 16, TENUE))
+    ops.append(texto("VLC  " + vlc_url(status), 24, 380, 18, AZUL))
     return ops
 
 
@@ -162,6 +223,8 @@ def _build_help(status, selected):
     ]
     for texto_linea, color in lineas:
         if texto_linea:
-            ops.append(texto(texto_linea, 24, y, 18, color))
-        y += 28
+            for trozo in wrap_text(texto_linea, 18, ANCHO - 2 * MARGEN):
+                ops.append(texto(trozo, 24, y, 18, color))
+                y += 24
+        y += 4
     return ops

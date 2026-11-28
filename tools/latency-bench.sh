@@ -180,6 +180,20 @@ setsid nohup sh -c "/etc/init.d/S31emulationstation restart" >/dev/null 2>&1 &
 echo "$T0"
 '
 
+# Habla con el daemon por su socket: asi el banco puede parar y arrancar el
+# stream de produccion sin depender de ficheros que ya no existen.
+CTL='#!/usr/bin/env python3
+import json, socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(10)
+s.connect("/var/run/screenstream.sock")
+s.sendall((json.dumps({"cmd": sys.argv[1]}) + "\n").encode())
+try:
+    print(s.recv(4096).decode("utf-8", "replace").strip())
+except OSError:
+    pass
+'
+
 RUNNER='#!/bin/sh
 # bench-run.sh GOP PRESET FPS REALTIME MODE PORT TARGET
 GOP="$1"; PRESET="$2"; FPS="$3"; RT="$4"; MODE="$5"; PORT="$6"; TARGET="$7"
@@ -210,7 +224,14 @@ sleep 2
 ssh_script "cat > /tmp/bench-run.sh <<'BENCHRUNNER_EOF'
 $RUNNER
 BENCHRUNNER_EOF
-chmod +x /tmp/bench-run.sh" >/dev/null
+cat > /tmp/bench-ctl.py <<'BENCHCTL_EOF'
+$CTL
+BENCHCTL_EOF
+chmod +x /tmp/bench-run.sh /tmp/bench-ctl.py" >/dev/null
+
+# el stream de produccion se para (el daemon no lo relanza solo: el usuario
+# lo ha parado) para que no compita con el encoder de la variante
+ssh_do "python3 /tmp/bench-ctl.py stop" >/dev/null
 
 # --- medición ---------------------------------------------------------------
 RESULTS=()
@@ -330,7 +351,7 @@ done
 # --- restaurar el stream de produccion --------------------------------------
 echo
 echo "# restaurando el stream de produccion ..."
-ssh_do "setsid nohup sh /userdata/screenstream/stream.sh '$MODE' '$PORT' >/tmp/screenstream.log 2>&1 &" >/dev/null
+ssh_do "python3 /tmp/bench-ctl.py start" >/dev/null
 
 # --- tabla y json -----------------------------------------------------------
 echo

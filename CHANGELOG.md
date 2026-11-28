@@ -27,10 +27,38 @@
 
 ### Corregido
 
+Bugs de ciclo de vida (los tres tenian la misma causa: al daemon le faltaba un "estado deseado"):
+
+- **Un cambio de parametro encendia un stream apagado.** Ahora hay una bandera `_wanted`: si el
+  stream esta apagado, cambiar el FPS o el GOP **no** lo enciende.
+- **El backoff del supervisor pisaba un stop del usuario**: si ffmpeg moria solo y el usuario
+  paraba el stream durante la espera, el encoder volvia solo. Ahora la espera es interrumpible y
+  respeta la intencion del usuario.
+- **Apagar el daemon podia dejar un encoder huerfano** que 占aba el puerto para siempre. Ahora
+  `start()` rechaza arrancar si el daemon se esta apagando.
+
 - **El daemon ahora es singleton**: si ya hay uno en marcha, el segundo se niega a arrancar en vez
   de robarle el socket. Antes, dos daemons se peleaban por `/var/run/screenstream.sock`: el segundo
   lo rebindaba y el panel hablaba con el que no tenia el encoder, mostrando `off` mientras se
   estaba emitiendo.
+- **El descubrimiento no bloqueaba el daemon**: reiniciar el encoder con el lock cogido dejaba al
+  panel sin respuesta durante 5 s ("el daemon no responde"). El reinicio va fuera del lock.
+- **La deteccion de "otro encoder" no funcionaba en UDP** (en UDP no se abre ningun puerto local):
+  ahora se buscan los procesos ffmpeg que leen fbdev en `/proc`.
+- **`subscribe` era un adorno**: ahora el daemon empuja el estado a los suscriptores cuando cambia.
+- **El editor de la IP de destino** (4 octetos) y la **pantalla de ayuda** se añadieron al panel.
+- **El panel puede arrancar el daemon** si se ha caido, y avisa de que se ha conectado el mando.
+- El boton **Y** hace lo que dice el spec (diagnostico) en vez de cambiar valores a escondidas.
+- Textos largos (errores, URLs) ya no se salen de la pantalla.
+
+### Añadido
+
+- `console/ipedit.py` y `console/uiactions.py`: logica pura (sin pygame) para el editor de IP y el
+  despacho de acciones, testeable en un PC normal.
+- `tools/gamelist_entry.py`: escribe la entrada del menu Ports, para que `install.sh` deje la
+  aplicacion lista para usar en una consola limpia.
+- 45 tests nuevos (116 en total): ciclo de vida del daemon, suscriptores, detector de encoders,
+  editor de IP, acciones y geometria del layout.
 
 ### Verificado en la consola
 

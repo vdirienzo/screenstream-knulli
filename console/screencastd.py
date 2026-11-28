@@ -119,6 +119,30 @@ def port_in_use(port):
     return (":%d " % int(port)) in out.replace("\t", " ")
 
 
+def encoder_pids(proc_root="/proc"):
+    """PIDs de los ffmpeg que estan leyendo fbdev.
+
+    En modo UDP ffmpeg no abre ningun puerto local (envia a destino:port),
+    asi que mirar los puertos no sirve: hay que mirar los procesos.
+    """
+    pids = []
+    try:
+        entries = os.listdir(proc_root)
+    except OSError:
+        return pids
+    for entry in entries:
+        if not entry.isdigit():
+            continue
+        try:
+            with open(os.path.join(proc_root, entry, "cmdline"), "rb") as fh:
+                cmd = fh.read().replace(b"\0", b" ").decode("utf-8", "replace")
+        except OSError:
+            continue
+        if "ffmpeg" in cmd and "fbdev" in cmd:
+            pids.append(entry)
+    return sorted(pids, key=int)
+
+
 def detect_console_ip():
     """IP de la consola en la red (para las URLs que se le enseñan al
     usuario)."""
@@ -137,12 +161,14 @@ def detect_console_ip():
 class Daemon:
     def __init__(self, config_path=CONFIG_PATH, sock_path=SOCK_PATH,
                  progress_path=PROGRESS_PATH, discover_port=DISCOVER_PORT,
-                 console_ip=None):
+                 console_ip=None, url_path=None):
         self.config_path = config_path
         self.sock_path = sock_path
         self.progress_path = progress_path
         self.discover_port = discover_port
         self.console_ip = console_ip if console_ip is not None else detect_console_ip()
+        self.url_path = url_path or os.path.join(os.path.dirname(config_path),
+                                                 "url.txt")
 
         self.cfg, self.cfg_errors = sscfg.load_config(config_path)
         self.state = "off"
@@ -153,10 +179,17 @@ class Daemon:
         self.encoder_restarts = 0
         self.started_at = None
 
+        # Si el stream debe seguir emitting. Todo el ciclo de vida gira
+        # alrededor de esta bandera: sin ella, un cambio de parametro
+        # encendia un stream apagado y el backoff del supervisor pisaba un
+        # stop del usuario (el panel decia 'apagado' mientras se emitia).
+        self._wanted = False
+
         self._proc = None
         self._lock = threading.RLock()
         self._stop = threading.Event()
         self._subscribers = []
+        self._last_pushed = None
 
     # ---------------------------------------------------------------- estado
     def status(self):
@@ -186,7 +219,43 @@ class Daemon:
 
     def clients(self):
         with self._lock:
-            return [{"ip": ip} for ip in reversed(self.announced)]
+            return [{"ip": ip, "seen": seen} for ip, seen in reversed(self.announced)]
+
+    # -------------------------------------------------------- suscriptores
+    def _suscribir(self, conn):
+        with self._lock:
+            self._subscribers.append(conn)
+        self._notificar()
+
+    def _desuscribir(self, conn):
+        with self._lock:
+            if conn in self._subscribers:
+                self._subscribers.remove(conn)
+
+    def _notificar(self):
+        """Empuja el estado a los suscriptores si ha cambiado. Un suscriptor
+        que se ha ido se quita solo."""
+        with self._lock:
+            estado = self.status()
+            if estado == self._last_pushed:
+                return
+            self._last_pushed = estado
+            suscriptores = list(self._subscribers)
+        for conn in suscriptores:
+            try:
+                conn.sendall(ssproto.format_response(
+                    {"event": "status", "data": estado}).encode())
+            except OSError:
+                self._desuscribir(conn)
+
+    def _escribir_url(self):
+        """Deja la URL en un fichero: el usuario puede leerla por SMB sin
+        depender de la pantalla."""
+        try:
+            with open(self.url_path, "w") as fh:
+                fh.write(self.vlc_url() + "\n")
+        except OSError:
+            pass
 
     def vlc_url(self):
         """La URL que hay que abrir en el reproductor de la TV."""
@@ -201,13 +270,24 @@ class Daemon:
     # ------------------------------------------------------------- encoder
     def start(self):
         with self._lock:
+            if self._stop.is_set():
+                return {"ok": False, "error": "el daemon se esta apagando"}
             if self._proc is not None and self._proc.poll() is None:
+                self._wanted = True
                 return {"ok": True, "already": True}
             self.last_error = None
 
             if self.cfg["mode"] == "udp" and not self.cfg["target"]:
                 self.state = "error"
                 self.last_error = "sin destino UDP: announces el cliente o pon una IP"
+                return {"ok": False, "error": self.last_error}
+
+            # Otro encoder en marcha (otra instancia, el banco, uno manual):
+            # dos emisores al mismo destino revientan el demuxer del cliente.
+            otros = encoder_pids()
+            if otros:
+                self.state = "error"
+                self.last_error = "ya hay otro encoder en marcha (pid %s)" % ",".join(otros)
                 return {"ok": False, "error": self.last_error}
 
             if port_in_use(self.cfg["port"]):
@@ -231,13 +311,16 @@ class Daemon:
                 self.last_error = "no se pudo arrancar ffmpeg: %s" % exc
                 return {"ok": False, "error": self.last_error}
 
+            self._wanted = True
             self.state = "on"
             self.started_at = time.time()
             threading.Thread(target=self._supervise, daemon=True).start()
-            return {"ok": True}
+        self._escribir_url()
+        return {"ok": True}
 
     def stop(self):
         with self._lock:
+            self._wanted = False
             proc = self._proc
             self._proc = None
             self.state = "off"
@@ -254,6 +337,7 @@ class Daemon:
                     os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
                 except OSError:
                     proc.kill()
+        self._escribir_url()
         return {"ok": True}
 
     def restart(self):
@@ -280,8 +364,14 @@ class Daemon:
                 self.last_error = "ffmpeg termino con codigo %s" % code
                 self._proc = None
             delay = BACKOFF[min(delay, len(BACKOFF) - 1)]
-            time.sleep(delay)
+            # espera interrumpible: si el daemon se apaga, no esperamos
+            if self._stop.wait(delay):
+                return
             delay = min(delay + 1, len(BACKOFF) - 1)
+            if not self._wanted:
+                # el usuario ha parado el stream mientras esperaban: no se
+                # vuelve a encender solo
+                return
             self.start()
 
     # -------------------------------------------------------------- config
@@ -289,6 +379,9 @@ class Daemon:
         with self._lock:
             if key not in sscfg.DEFAULT_CONFIG:
                 return {"ok": False, "error": "clave desconocida: %r" % (key,)}
+            # si el stream esta apagado, un cambio de parametro NO debe
+            # encenderlo: el usuario paró el stream y sigue queriendo eso
+            estaba_on = self._wanted and self._proc is not None and self._proc.poll() is None
             candidate = dict(self.cfg)
             candidate[key] = value
             clean, errors = sscfg.validate(candidate)
@@ -296,9 +389,12 @@ class Daemon:
                 return {"ok": False, "error": "; ".join(errors)}
             self.cfg = clean
             sscfg.save_config(self.config_path, clean)
-        # los cambios que afectan al flujo reinician el encoder
-        if key in ("mode", "target", "port", "fps", "gop", "preset"):
+        # los cambios que afectan al flujo reinician el encoder, pero solo
+        # si estaba encendido
+        if key in ("mode", "target", "port", "fps", "gop", "preset") and estaba_on:
             self.restart()
+        else:
+            self._escribir_url()
         return {"ok": True}
 
     # ------------------------------------------------------------ metricas
@@ -309,6 +405,7 @@ class Daemon:
                 with self._lock:
                     self.metrics = data
             self._refresh_client()
+            self._notificar()
             self._stop.wait(METRICS_INTERVAL)
 
     def _refresh_client(self):
@@ -325,6 +422,21 @@ class Daemon:
                 self.client = peer
 
     # --------------------------------------------------------- descubrimiento
+    def _anunciar(self, ip):
+        """Un cliente se anuncia: pasa a ser el destino y se reinicia el
+        encoder. El reinicio va FUERA del lock: si no, el daemon deja de
+        responder durante los segundos que tarda en morir el encoder."""
+        with self._lock:
+            ahora = time.time()
+            self.announced = collections.deque(
+                [x for x in self.announced if x[0] != ip] + [(ip, ahora)],
+                maxlen=10)
+            if self.cfg["target"] == ip:
+                return
+            self.cfg = dict(self.cfg, target=ip)
+            sscfg.save_config(self.config_path, self.cfg)
+        self.restart()
+
     def _discover_loop(self):
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -338,13 +450,7 @@ class Daemon:
             except OSError:
                 return
             ip = addr[0]
-            with self._lock:
-                if ip not in self.announced:
-                    self.announced.append(ip)
-                if self.cfg["target"] != ip:
-                    self.cfg = dict(self.cfg, target=ip)
-                    sscfg.save_config(self.config_path, self.cfg)
-                    self.restart()
+            self._anunciar(ip)
 
     # ------------------------------------------------------------- socket
     def serve_forever(self):
@@ -398,14 +504,15 @@ class Daemon:
                             continue
                         if req["cmd"] == "subscribe":
                             subscribed = True
-                            conn.sendall(ssproto.format_response(
-                                {"ok": True, "event": "status",
-                                 "data": self.status()}).encode())
+                            self._suscribir(conn)
                             continue
                         conn.sendall(ssproto.format_response(
                             self._dispatch(req)).encode())
         except OSError:
             pass
+        finally:
+            if subscribed:
+                self._desuscribir(conn)
 
     def _dispatch(self, req):
         cmd = req["cmd"]
@@ -426,6 +533,7 @@ class Daemon:
         return {"ok": False, "error": "comando desconocido: %r" % (cmd,)}
 
     def shutdown(self):
+        self._wanted = False
         self._stop.set()
         self.stop()
         try:

@@ -136,3 +136,53 @@ def test_la_fila_de_campos_cabe_en_la_pantalla():
     fin = ultimo["x"] + layout.text_width(ultimo["text"], ultimo["size"])
     assert fin <= 640, "la fila de campos se sale de la pantalla (%.0f px)" % fin
 
+
+
+# --- el editor de la IP de destino ------------------------------------------
+def test_la_vista_del_editor_muestra_la_ip():
+    status = {"state": "on", "mode": "udp", "port": 8008, "console_ip": "192.168.100.212"}
+    textos = [o["text"] for o in layout.build_editor_view("192.168.100.215", 3, status)
+              if o.get("kind") == "text"]
+    assert any("192.168.100.215" in t for t in textos)
+
+
+def test_la_vista_del_editor_marca_el_octeto_elegido():
+    status = {"state": "on", "mode": "udp", "port": 8008, "console_ip": "192.168.100.212"}
+    view = layout.build_editor_view("192.168.100.215", 3, status)
+    destacados = [o for o in view if o.get("selected")]
+    assert destacados
+
+
+# --- nada puede salirse de la pantalla --------------------------------------
+def _estados_adversos():
+    return [
+        {"state": "error", "last_error": "x" * 200, "mode": "udp", "port": 8008,
+         "console_ip": "192.168.100.212", "target": "255.255.255.255"},
+        {"state": "on", "mode": "http", "port": 65535, "console_ip": "255.255.255.255",
+         "target": "255.255.255.255", "bitrate_kbps": 123456.7, "fps_measured": 59.94},
+        {"state": "on", "mode": "tcp", "port": 1, "console_ip": "1.1.1.1",
+         "target": "1.1.1.1", "client": "1.1.1.1"},
+    ]
+
+
+def test_nada_se_sale_de_la_pantalla_en_cualquier_estado():
+    for status in _estados_adversos():
+        for seleccion in layout.FIELDS:
+            for ayuda in (False, True):
+                view = layout.build_view(status, seleccion, ayuda)
+                for o in view:
+                    if o.get("kind") == "text":
+                        ancho = layout.text_width(o["text"], o["size"])
+                        assert o["x"] + ancho <= 640, (o, status)
+                        assert o["y"] <= 480, (o, status)
+                    if o.get("kind") == "rect":
+                        assert o["x"] + o["w"] <= 640, (o, status)
+                        assert o["y"] + o["h"] <= 480, (o, status)
+
+
+def test_la_vista_del_editor_tambien_cabe():
+    status = {"state": "on", "mode": "udp", "port": 8008, "console_ip": "192.168.100.212"}
+    view = layout.build_editor_view("255.255.255.255", 3, status)
+    for o in view:
+        if o.get("kind") == "text":
+            assert o["x"] + layout.text_width(o["text"], o["size"]) <= 640, o
