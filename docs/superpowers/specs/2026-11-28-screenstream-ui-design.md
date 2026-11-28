@@ -259,9 +259,13 @@ Fuente única de verdad (sustituye a `modo`, `target` y `puerto` sueltos de v0.2
   "port": 8008,
   "fps": 30,
   "gop": 6,
-  "preset": "ultrafast"
+  "preset": "ultrafast",
+  "swap_ab": false
 }
 ```
+
+`swap_ab` intercambia los botones de confirmar y salir (red de seguridad por si otro firmware
+mapea A/B al revés).
 
 ## 7. Modelo de datos
 
@@ -275,7 +279,10 @@ Fuente única de verdad (sustituye a `modo`, `target` y `puerto` sueltos de v0.2
   "gop": 6,
   "preset": "ultrafast",
   "bitrate_kbps": 3058,
-  "frames_per_s": 30,
+  "fps_measured": 30.0,
+  "frame": 12345,
+  "dup_frames": 0,
+  "drop_frames": 0,
   "client": "192.168.100.215",
   "uptime_s": 312,
   "encoder_restarts": 0,
@@ -338,13 +345,16 @@ desde la UI.
 
 ## 11. Pruebas
 
-**Unitarias** (pytest, sin hardware): parseo y validación de `config.json`; écriture atómica;
-cálculo de bitrate/fps a partir de un MPEG-TS de prueba; validación de rangos de `set`
-(fps 5-60, gop 1-60, port 1-65535, target IPv4 o multicast).
+**Unitarias** (pytest, sin hardware y **sin pygame** — se ejecutan en el PC de desarrollo):
+carga/validación/escritura atómica de `config.json` (incluida la config corrupta); parseo del
+fichero `-progress` de ffmpeg (`frame`, `fps`, `bitrate`, `dup_frames`, `drop_frames`); búsqueda del
+peer de un puerto en `/proc/net/tcp`; protocolo del socket (`parse_request` / `format_response` y
+el comando `build_command`); layout de la UI (que la URL de VLC y el estado aparecen en la vista);
+mapa de entradas (que A confirma y B sale, y que `swap_ab` los intercambia).
 
 **De integración** (en la consola): arrancar el daemon, `status` por socket, `set`, `start`,
 `stop`, cliente TCP que lee y valida el MPEG-TS, descubrimiento UDP/8007, respuesta a la muerte
-de ffmpeg.
+de ffmpeg, y que no queden dos encoders.
 
 **De hardware** (manuales): arrancar la UI y navegar con el mando; comprobar que el stream sigue
 vivo al salir de la UI; medir la latencia con el banco de pruebas en la red real.
