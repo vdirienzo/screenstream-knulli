@@ -156,6 +156,14 @@ git commit -m "feat(tools): banco de pruebas de latencia y defaults gateways"
 
 - [ ] **Step 1: Escribir el test que falla**
 
+Primero crear `pytest.ini` en la raíz del repo (para que `console/` esté en el path de imports):
+
+```ini
+[pytest]
+pythonpath = console
+testpaths = tests
+```
+
 ```python
 # tests/test_sscfg.py
 def test_config_corrupta_cae_a_los_defaults(tmp_path):
@@ -282,7 +290,6 @@ git commit -m "feat(metrics): lectura de -progress y deteccion de cliente en /pr
 - Create: `console/ssproto.py`
 - Create: `console/screencastd.py`
 - Create: `tests/test_ssproto.py`
-- Modify: `tools/latency-bench.sh` (el bench usa el daemon en vez del script bash)
 
 **Interfaces:**
 - Consumes: `sscfg.load_config/save_config/validate`, `ssmetrics.read_progress`,
@@ -362,6 +369,9 @@ Estructura:
 - **Métricas**: un hilo lee el fichero `-progress` cada 500 ms y guarda el último dict.
 - **Cliente**: `client` = `ssclients.peer_for_port(port, open("/proc/net/tcp").read())` para
   http/tcp; para udp, la última IP anunciada.
+- **Target vacío:** en modo `udp`, si `target` está vacío el daemon **no** arranca el encoder:
+  publica `last_error="sin destino UDP"` y espera al primer anuncio por `udp/8007` (R3 del
+  pre-flight).
 - **Descubrimiento**: un socket UDP en `8007`; cada datagrama cambia `target` a la IP origen,
   reinicia el encoder y guarda la IP en un deque de las 10 últimas.
 - **Socket de control**: `socket.socket(AF_UNIX, SOCK_STREAM)` en `/var/run/screenstream.sock`,
@@ -411,7 +421,7 @@ Expected: `1` y `1` (el bucle de ffmpeg se relanza solo tras la desconexión).
 - [ ] **Step 9: Commit**
 
 ```bash
-git add console/ssproto.py console/screencastd.py tests/test_ssproto.py tools/latency-bench.sh
+git add console/ssproto.py console/screencastd.py tests/test_ssproto.py
 git commit -m "feat(daemon): screencastd con socket de control, metricas y descubrimiento"
 ```
 
@@ -530,36 +540,21 @@ git commit -m "feat(ui): layout puro y mapa de entradas del mando RG40XX-H"
 Añadir a `tests/test_layout.py`:
 
 ```python
-def test_ui_importa_sin_pygame_no_falla():
-    # la UI importa pygame, pero layout/inputmap no; este test lo fija
-    import importlib, sys
-    assert "pygame" not in sys.modules or True
+def test_layout_no_importa_pygame():
+    # layout e inputmap se testean en el PC, que no tiene pygame
+    import sys
     importlib.import_module("layout")
+    assert "pygame" not in sys.modules
 ```
-
-Y crear `console/__init__.py` vacío para que `import layout` funcione desde `tests/`
-(con `PYTHONPATH=console` en el `pytest.ini`).
 
 - [ ] **Step 2: Ejecutar el test y ver que falla**
 
 Run: `pytest tests/test_layout.py -v`
-Expected: FAIL — "ModuleNotFoundError: No module named 'layout'" (sin el `pytest.ini`)
+Expected: FAIL — "AssertionError: assert 'pygame' not in sys.modules" si algo lo importa, o PASS si
+la lógica pura está bien aislada. Si PASS, el test queda como **guardia** contra una importación
+accidental de pygame (no es un test RED-GREEN: documenta una invariante ya cumplida).
 
-- [ ] **Step 3: Crear `pytest.ini` y `console/__init__.py`**
-
-```ini
-# pytest.ini
-[pytest]
-pythonpath = console
-testpaths = tests
-```
-
-- [ ] **Step 4: Ejecutar el test y ver que pasa**
-
-Run: `pytest tests/test_layout.py -v`
-Expected: PASS
-
-- [ ] **Step 5: Implementar `console/ui.py`**
+- [ ] **Step 3: Implementar `console/ui.py`**
 
 - `pygame.init()`, `SDL_NOMOUSE=1` (env, antes de importar pygame), `pygame.display.set_mode((640,480))`.
   El driver por defecto (`mali`) ya funciona; **no** forzar `SDL_VIDEODRIVER`.
@@ -584,7 +579,7 @@ Expected: PASS
   `{"cmd":"set","key":…,"value":…}` y la UI espera la respuesta.
 - El estado de "mensaje breve" (2 s) se dibuja sobre el panel.
 
-- [ ] **Step 6: Escribir `console/ScreenStream.sh`**
+- [ ] **Step 4: Escribir `console/ScreenStream.sh`**
 
 ```bash
 #!/bin/bash
@@ -596,7 +591,7 @@ Expected: PASS
 exec python3 /userdata/screenstream/ui.py
 ```
 
-- [ ] **Step 7: Probar la UI en la consola (a ciegas, sin el usuario delante)**
+- [ ] **Step 5: Probar la UI en la consola (a ciegas, sin el usuario delante)**
 
 ```bash
 ssh root@192.168.100.212 'python3 /userdata/screenstream/ui.py &'
@@ -607,10 +602,10 @@ ssh root@192.168.100.212 'ffmpeg -y -hide_banner -loglevel error -f fbdev -frame
 Traer `/tmp/ui.png` y comprobar **a ojo** que se ve el panel de ScreenStream (no la pantalla negra
 de antes). Si sale un error de pygame en el log, corregir.
 
-- [ ] **Step 8: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
-git add console/ui.py console/ScreenStream.sh console/__init__.py pytest.ini tests/test_layout.py
+git add console/ui.py console/ScreenStream.sh tests/test_layout.py
 git commit -m "feat(ui): app pygame de control del streaming en la consola"
 ```
 
