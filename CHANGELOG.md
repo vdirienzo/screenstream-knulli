@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.0 — 2026-11-28
+
+### Añadido
+
+- **`screencastd.py`**: daemon que es dueño del encoder. Arranca ffmpeg, lo vigila (lo relanza
+  con backoff 1→2→4→8→30 s si muere), expone un **socket Unix de control** con protocolo JSON
+  (`status`, `start`, `stop`, `set`, `clients`, `subscribe`) y gestiona el descubrimiento de
+  clientes por `udp/8007`.
+- El daemon **no está en el camino de los datos**: ffmpeg escribe directo al transporte. Así no se
+  añade búfer (el pipe de 64 KB serían ~170 ms) ni se corre riesgo de corromper el MPEG-TS al
+  reensamblar paquetes TS.
+- Las métricas del panel salen del `-progress` del propio ffmpeg (`frame`, `fps`, `bitrate`,
+  `dup_frames`, `drop_frames`), no de estimaciones.
+- El cliente conectado se averigua en `/proc/net/tcp` (o es la última IP anunciada, en modo UDP).
+- `sscfg.py`: `config.json` con carga tolerante a fallos, validación por rangos y escritura
+  atómica. Si el fichero está corrupto, la consola se queda sin stream pero explica por qué.
+
+### Verificado en la consola
+
+- `start` por el socket → `state: on`, 1842 kbps, **30,53 fps** (subida real frente a 29,9 con el
+  filtro `realtime`), exactamente **1 encoder** en marcha.
+- El stream **sobrevive a la desconexión del cliente**: el encoder sigue con los frames
+  subiendo.
+- Un cliente que entra con el stream ya iniciado decodifica en **0,58-0,83 s** (con
+  `repeat-headers` y sondeo mínimo). Sin `repeat-headers` se quedaba en `non-existing PPS 0`.
+
 ## 0.2.1 — 2026-11-28
 
 ### Corregido
