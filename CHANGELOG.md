@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.2.1 — 2026-11-28
+
+### Corregido
+
+- **`-x264opts repeat-headers`**: sin esto, un cliente UDP que se unía con el stream ya
+  iniciado se quedaba sin los parameter sets (SPS/PPS) y **no decodificaba nunca**
+  (`non-existing PPS 0 referenced`). Una TV que conectase después de empezar el stream se
+  quedaba en negro. Ahora las cabeceras se repiten en cada keyframe.
+
+### Optimizado
+
+Banco de latencia (`tools/latency-bench.sh`, método del marcador de color, sin artefactos):
+
+| variante | latencia | bitrate | fps |
+|---|---|---|---|
+| gop4 | 0,982 s | 3568 kbps | 29,89 |
+| gop6 | 0,969 s | 2421 kbps | 29,88 |
+| gop12 | 0,971 s | 1820 kbps | 29,89 |
+| **realtimeoff_gop6** | **0,865 s** | 2674 kbps | 30,27 |
+| superfast_gop6 | 1,085 s | 1649 kbps | 29,86 |
+| fps24_gop6 | 1,153 s | 320 kbps | 23,90 |
+
+Confirmado en una segunda ronda: `realtimeoff_gop6` 0,841 s frente a `gop6` 1,012 s.
+
+Conclusiones aplicadas como default:
+
+- **Quitar el filtro `realtime`**: ahorra ~130 ms de forma reproducible y sube el fps real de
+  29,9 a 30,3. El filtro alinea los timestamps con el reloj de pared, pero ese coste no compensa
+  en un stream en vivo.
+- **`-g 6`**: el GOP apenas afecta a la latencia (0,982 / 0,969 / 0,971 s para 4 / 6 / 12),
+  afecta a la **recuperación** tras perder un paquete (200 ms en vez de 400) y al bitrate
+  (3568 / 2421 / 1820 kbps). gop 6 es el punto dulce.
+- `superfast` da menos bitrate (1649 kbps) pero más latencia (1,085 s): codifica más despacio.
+- 24 fps es lo peor de todo: 1,153 s.
+
+### Añadido
+
+- `tools/latency-bench.sh`: banco de pruebas de latencia (variantes de encoder).
+- `tools/red-detector.py`: detector del frame rojo sobre video crudo (el filtro `select` de ffmpeg
+  no sirve: su parser se come un nivel de escape y parte la expresión por las comas).
+
 ## 0.2.0 — 2026-11-28
 
 Primera versión pública.

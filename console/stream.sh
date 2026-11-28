@@ -34,10 +34,20 @@ if ss -lnt 2>/dev/null | grep -q ":${PUERTO}[[:space:]]"; then
 fi
 
 # -tune zerolatency + sin B-frames: el encoder no acumula frames.
-# -g 12: un keyframe cada 0,4 s, para que el receptor se recupere rapido
-#         de un paquete perdido (UDP) sin esperar mucho.
-VF="settb=AVTB,setpts=N/${FPS}/TB,realtime,fps=${FPS},format=yuv420p"
-ENC="-c:v libx264 -preset ultrafast -tune zerolatency -bf 0 -g 12 -r ${FPS} -profile:v baseline -pix_fmt yuv420p"
+# -g 6: un keyframe cada 0,2 s. Medido con tools/latency-bench.sh: gop 4/6/12
+#        dan practicamente la misma latencia (el GOP afecta a la RECUPERACION
+#        tras perder un paquete, no a la latencia) pero el bitrate sube con
+#        cada keyframe: 3568 kbps (gop 4) / 2421 (gop 6) / 1820 (gop 12).
+#        gop 6 es el punto dulce: recuperacion en 200 ms con bitrate razonable.
+# -x264opts repeat-headers: repite SPS/PPS en cada keyframe. SIN esto, un
+#        cliente UDP que se une con el stream ya iniciado se queda sin
+#        parameter sets y no decodifica nunca ("non-existing PPS 0").
+#
+# SIN filtro `realtime`: el benchmark dio 0,865 s y 0,841 s en dos rondas
+# frente a 0,969 s y 1,012 s con el filtro. El filtro alinea los timestamps
+# con el reloj de pared, pero cuesta ~130 ms y baja el fps real a 29,9.
+VF="settb=AVTB,setpts=N/${FPS}/TB,fps=${FPS},format=yuv420p"
+ENC="-c:v libx264 -preset ultrafast -tune zerolatency -bf 0 -g 6 -r ${FPS} -x264opts repeat-headers -profile:v baseline -pix_fmt yuv420p"
 
 case "$MODO" in
   udp)
