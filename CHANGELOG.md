@@ -34,7 +34,7 @@ Bugs de ciclo de vida (los tres tenian la misma causa: al daemon le faltaba un "
 - **El backoff del supervisor pisaba un stop del usuario**: si ffmpeg moria solo y el usuario
   paraba el stream durante la espera, el encoder volvia solo. Ahora la espera es interrumpible y
   respeta la intencion del usuario.
-- **Apagar el daemon podia dejar un encoder huerfano** que 占aba el puerto para siempre. Ahora
+- **Apagar el daemon podia dejar un encoder huerfano** que ocupaba el puerto para siempre. Ahora
   `start()` rechaza arrancar si el daemon se esta apagando.
 
 - **El daemon ahora es singleton**: si ya hay uno en marcha, el segundo se niega a arrancar en vez
