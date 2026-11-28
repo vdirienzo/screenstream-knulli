@@ -31,9 +31,22 @@ ETIQUETAS = {
 }
 
 
-def texto(text, x, y, size=18, color=TEXTO, selected=False):
-    return {"kind": "text", "text": str(text), "x": int(x), "y": int(y),
-            "size": int(size), "color": color, "selected": bool(selected)}
+def texto(text, x, y, size=18, color=TEXTO, selected=False, field=None):
+    op = {"kind": "text", "text": str(text), "x": int(x), "y": int(y),
+          "size": int(size), "color": color, "selected": bool(selected)}
+    if field is not None:
+        op["field"] = field
+    return op
+
+
+# Ancho estimado de un texto. Medido con la fuente negrita de DejaVu a 22px:
+# "STREAMING ON" ocupa 191 px (0,723 em por caracter). Se usa 0,75 para no
+# quedarsele corto y que el texto se salga de la pantalla.
+ANCHO_POR_EM = 0.75
+
+
+def text_width(text, size):
+    return int(len(str(text)) * size * ANCHO_POR_EM)
 
 
 def rect(x, y, w, h, color=PANEL, fill=True, width=2):
@@ -76,9 +89,9 @@ def build_view(status, selected="mode", show_help=False):
 
     state_text, state_color = _estado_texto(status)
     ops.append(texto("SCREENSTREAM", 24, 16, 24, TEXTO))
-    # el indicador de estado a la derecha
-    ancho = len(state_text) * 11
-    ops.append(texto(state_text, ANCHO - 24 - ancho, 20, 22, state_color))
+    # el indicador de estado pegado a la derecha, sin salirse
+    ops.append(texto(state_text, ANCHO - 24 - text_width(state_text, 22), 20, 22,
+                      state_color))
 
     # panel izquierdo: el estado grande
     ops.append(rect(24, 64, 250, 210, color=PANEL, fill=True))
@@ -117,15 +130,16 @@ def build_view(status, selected="mode", show_help=False):
     if error:
         ops.append(texto("! " + str(error), x, 282, 15, ROJO))
 
-    # fila de campos navegables
-    ops.append(texto("◄ MODO ►   ◄ DESTINO ►   ◄ PUERTO ►   ◄ FPS ►   ◄ GOP ►",
-                     24, 440, 18, TENUE))
-    # el campo seleccionado se resalta
-    if selected in ETIQUETAS:
-        etiqueta = ETIQUETAS[selected]
-        ops.append(texto(etiqueta, 24, 416, 18, VERDE, selected=True))
-        ops.append(rect(20, 412, 10 + len(etiqueta) * 11, 24, color=VERDE,
-                         fill=False, width=2))
+    # fila de campos navegables: cada uno es una pieza, y el seleccionado se
+    # resalta en la propia fila (sin un texto aparte que se solape)
+    x = 24
+    for campo in FIELDS:
+        etiqueta = ETIQUETAS[campo]
+        piece = "◄ %s ►" % etiqueta
+        elegida = campo == selected
+        ops.append(texto(piece, x, 440, 16, VERDE if elegida else TENUE,
+                         selected=elegida, field=campo))
+        x += text_width(piece, 16) + 10
     return ops
 
 
