@@ -22,6 +22,10 @@
 - `pkill -f` está **prohibido** en cualquier script del repo: se mata por PID leyendo `/proc/*/cmdline` (el patrón coincidiría con el propio script y se mataría a sí mismo).
 - Español en los textos visibles de la UI; inglés en los comentarios del código.
 - Cada commit de este plan va a la rama `feature/console-ui` (PR #1).
+- Acceso a la consola de pruebas: `root@192.168.100.212`, contraseña `linux`. En este entorno hay
+  `sshpass` no instalado → usar `SSH_ASKPASS` (ver `roms-lib.sh` del repo `anbernic`, que ya lo
+  resuelve) o `sshpass -p linux ssh ...`. La consola debe estar **alcanzable por SSH**; si el
+  router aísla la red de invitados, conectar la consola y el PC a `CLAROWIFI1` (192.168.100.0/24).
 
 ## Review Focus
 
