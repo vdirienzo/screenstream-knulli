@@ -36,7 +36,7 @@ PC** (en RTP, la ruta del `stream.sdp` en la carpeta compartida de la consola). 
 | **Destino** | solo en UDP y RTP: la TV o PC que recibe la imagen; un equipo que se anunció en la red, o la IP escrita a mano con la cruceta |
 | **Calidad** | *Fluida* (30 fps), *Equilibrada* (24 fps, deja más CPU al juego) o *Ligera* (20 fps, para un Wi-Fi lento o un juego exigente) |
 | **Idioma** | automático (el de KNULLI) o English, Español (Latinoamérica), Português (Brasil), Français |
-| **Avanzado** | puerto (cifra a cifra), cuadros por segundo, cuadros clave (GOP) y *Restablecer valores recomendados* (puerto 8008, 30 fps, un cuadro clave cada 6) |
+| **Avanzado** | puerto (cifra a cifra), cuadros por segundo, cuadros clave (GOP) y *Restablecer valores recomendados* (puerto 8008, 30 fps, la imagen entera renovada cada 15 cuadros) |
 
 | Botón | |
 |---|---|
@@ -179,7 +179,7 @@ reloj y a cada reproductor se le pide una captura del frame que está mostrando)
 | Reproductor | Comando | En pantalla |
 |---|---|---|
 | **mpv** | `mpv --profile=low-latency --untimed udp://@:8008` (RTP: añade `'--demuxer-lavf-o-add=protocol_whitelist=[file,udp,rtp]'` y abre `stream.sdp`) | **0,16 / 0,18 / 0,15 s** |
-| **VLC** | `vlc --network-caching=100 udp://@:8008` (o `http://192.168.100.212:8008/stream.ts`) | 0,36 / 0,30 / 0,46 s |
+| **VLC** | `vlc --network-caching=60 --clock-jitter=0 --avcodec-threads=1 --no-drop-late-frames --no-avcodec-hurry-up udp://@:8008` (HTTP: `--network-caching=100 --clock-jitter=0 --avcodec-threads=1 http://192.168.100.212:8008/stream.ts`) | 0,20-0,24 / 0,24 / 0,27 s (con un juego corriendo) |
 | **ffplay** | `ffplay -fflags nobuffer -flags low_delay -framedrop -sync ext udp://@:8008` | ~0,18 s (su tubería, sin la ventana) |
 | VLC tal cual (sin flags) | — | 1,25 / 1,16 / 1,33 s |
 | mpv tal cual (sin flags) | — | 0,94 / 1,03 / 1,24 s |
@@ -191,13 +191,22 @@ En RTP el reproductor necesita el `stream.sdp` (el códec y el puerto): la conso
 en el PC, así que no hace falta copiarlo.
 
 Los flags de VLC **importan**: sin ellos, el reproductor mete un segundo de búfer y parece lento.
+Están medidos con un juego corriendo (`tools/glass.py --juego`); `tools/watch.sh --player vlc` los
+usa:
 
 ```bash
---network-caching=100      # búfer de red (VLC por defecto: 1000 ms)
---clock-synchro=0          # la sincronización de reloj da tirones en streams en vivo
---avcodec-threads=1        # el frame threading retiene 2 x n_threads frames de retraso
---drop-late-frames --skip-frames
+--network-caching=60       # búfer de red (VLC por defecto: 1000 ms). HTTP/TCP: 100 (60 daba picos)
+--clock-jitter=0           # si no, VLC agranda su búfer cada vez que el reloj llega tarde,
+                           # y nunca lo vuelve a achicar
+--avcodec-threads=1        # si no, decodifica con 6 hilos por frames, que retienen frames
+--no-drop-late-frames --no-avcodec-hurry-up    # UDP/RTP: sin tirones por frames descartados
 ```
+
+En la ventana de VLC los mismos ajustes están en *Herramientas → Preferencias → Mostrar ajustes:
+Todo*: *Entrada / Códecs → Caché de red* y *Clock jitter*, *Entrada / Códecs → Códecs de vídeo →
+FFmpeg → Hilos* y *Apurar*, y *Vídeo → Descartar cuadros tardíos*. Aun afinado, VLC a veces se traba
+unos segundos (más o menos 1 de cada 5 tandas en las mediciones, con cualquier combinación de
+flags): para la latencia más baja y más estable, mpv.
 
 ### 3. UDP y RTP necesitan una IP concreta
 
@@ -244,10 +253,10 @@ timestamps del contenedor. Los datos crudos están en `docs/bench-2026-11-29.jso
 ### Arquitectura
 
 ffmpeg hace todo el trabajo pesado (captura de `fbdev`, x264 `ultrafast` + `zerolatency`, sin
-B-frames, GOP corto, y el transporte); Python solo lo vigila y habla con el panel. Un encoder en
-Python puro no llega a 30 fps en un A53, y GStreamer no viene en KNULLI: ffmpeg es lo único
-disponible que va en tiempo real. El daemon no está en el camino de los datos: ffmpeg escribe
-directo al transporte (UDP, HTTP, TCP o RTP).
+B-frames, refresco intra periódico en vez de cuadros clave, y el transporte); Python solo lo vigila
+y habla con el panel. Un encoder en Python puro no llega a 30 fps en un A53, y GStreamer no viene
+en KNULLI: ffmpeg es lo único disponible que va en tiempo real. El daemon no está en el camino de
+los datos: ffmpeg escribe directo al transporte (UDP, HTTP, TCP o RTP).
 
 ### Latencia por receptor y transporte
 
@@ -293,6 +302,36 @@ reloj (medido por UDP).
   0,36 s. UDP usa ahora `-muxdelay 0,2`; HTTP sigue en 0, porque por TCP VLC es estable así (0,30 s)
   y 0,2 solo añade retraso. mpv y ffplay no cambian.
 
+### Con un juego real (Aliens en MAME)
+
+`tools/glass.py --juego` lanza un juego y mide con él en vez de con un reloj pintado: la consola
+guarda una miniatura de 64x48 de cada frame con su hora (`tools/glass_ref.py`) y el frame que
+muestra cada reproductor se empareja contra ellas. También muestrea el CPU. Las variantes del
+encoder se miden en rondas alternadas, para que el contenido del juego no sesgue la comparación. Aquí la latencia empieza
+cuando la consola captura el frame, no cuando el juego lo dibuja (hasta un frame antes): no se
+compara directamente con la tabla del reloj pintado de arriba; las comparaciones de abajo sí.
+
+| Receptor (2026-11-29, con el juego) | UDP | HTTP | RTP |
+|---|---|---|---|
+| ffmpeg, solo decodificar (consola + red + decodificación) | 0,066 s | 0,062 s | 0,056 s |
+| VLC con los flags de arriba | 0,20-0,24 s | 0,238 s | 0,274 s |
+
+| Cambio en el encoder (UDP, VLC) | Resultado |
+|---|---|
+| **Sin el filtro `fps`** (retenía un frame; `-r` mantiene el ritmo) | 0,241 → 0,204 s |
+| **Refresco intra + VBV** (`-intra-refresh 1 -maxrate 6M -bufsize 300k`) en vez de un cuadro clave cada 6 frames | la misma latencia (0,22-0,24 frente a 0,24-0,27 s), todos los frames de un tamaño parecido y ningún frame perdido en ninguna ronda |
+| Refresco intra cada 6 frames en vez de 15 | peor: p90 0,41-0,53 s y frames perdidos (descartado) |
+| `-muxdelay 0.05 -pcr_period 20` | VLC baja a 12 fps (descartado) |
+| `-threads 3` | no ahorra CPU (descartado) |
+
+- De la captura al frame decodificado en el PC hay ahora **~0,06 s**: todo lo que pasa de eso es el
+  búfer del reproductor.
+- Con el juego la consola va al 260-295 % de 400: el emulador ~85 %, el encoder 110-140 %.
+- Son las mismas decisiones que toma el estado del arte para streaming de juegos (Sunshine/Moonlight
+  con x264: `zerolatency`, sin B-frames, VBV de un frame), y el manual de mpv recomienda
+  `--profile=low-latency --untimed` para una fuente en vivo sin audio a ritmo constante, que es
+  este stream.
+
 ### El retraso de HTTP/TCP, medido
 
 Con un receptor que va al ritmo de las marcas de tiempo (como un reproductor) y que se conecta 4 s
@@ -310,9 +349,13 @@ latencia de HTTP es la misma que la de UDP con ese receptor (0,596 s).
 
 | Perfil | fps / GOP | Latencia | CPU del encoder |
 |---|---|---|---|
-| **Fluida** (máxima fluidez) | 30 / 6 | 0,194 s | 130 % |
-| **Equilibrada** | 24 / 6 | 0,233 s | 121 % |
+| **Fluida** (máxima fluidez) | 30 / 15 | 0,194 s | 130 % |
+| **Equilibrada** | 24 / 12 | 0,233 s | 121 % |
 | **Ligera** (Wi-Fi lento o juego exigente) | 20 / 10 | 0,286 s | 106 % |
+
+El GOP es el período del refresco intra: la imagen entera se renueva cada medio segundo en los
+tres. La latencia y el CPU son del banco (pantalla estática, receptor ffmpeg), medidos con un cuadro
+clave cada 6 frames; con un juego, ver la sección siguiente.
 
 ### Ajustes del sistema
 
@@ -356,9 +399,10 @@ SCREENSTREAM_PASS=linux python3 tools/bench.py       # la sesión completa
   (captura, codificación, red y decodificación) son 0,17-0,19 s; VLC tal cual añade ~1 s
   (`network-caching` de 1000 ms) y mpv tal cual también (su caché de red).
 - Usa `tools/watch.sh`, o los flags de la tabla de arriba: mpv baja a 0,15-0,18 s y VLC a
-  0,30-0,46 s.
-- En la ventana de VLC: *Herramientas → Preferencias → Mostrar ajustes: Todo → Entrada / Códecs →
-  Caché de red (ms)* = 100, o *Medio → Abrir ubicación de red → Mostrar más opciones → Caché*.
+  0,20-0,27 s.
+- En la ventana de VLC: ver [los flags de VLC](#2-en-la-tv-o-el-pc) para saber dónde está cada uno
+  en las preferencias; como mínimo *Herramientas → Preferencias → Mostrar ajustes: Todo → Entrada /
+  Códecs → Caché de red (ms)* = 60 (100 en HTTP).
 - TCP es H.264 crudo sin marcas de tiempo: los reproductores no pueden ir a su ritmo. Mejor UDP, RTP
   o HTTP.
 - El caudal del WiFi no suele ser el límite: TCP consola → PC da 10-16 Mbps con el ahorro de
