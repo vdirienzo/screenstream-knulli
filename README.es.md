@@ -167,21 +167,22 @@ En un PC lo más rápido es `tools/watch.sh`, que abre el reproductor con sus fl
 `--player` y `--print`:
 
 ```bash
-tools/watch.sh --mode udp --port 8008                      # mpv, ~0,14 s
-tools/watch.sh --player ffplay --mode udp --port 8008      # ~0,19 s
-tools/watch.sh --mode rtp --host 192.168.100.212           # RTP + SDP, ~0,12 s (lo más rápido)
+tools/watch.sh --mode udp --port 8008                      # mpv, ~0,16 s en pantalla
+tools/watch.sh --player ffplay --mode udp --port 8008      # ~0,18 s
+tools/watch.sh --mode rtp --host 192.168.100.212           # RTP + SDP, ~0,15 s en pantalla (lo más rápido)
 tools/watch.sh --player vlc --mode http --print            # solo imprime el comando
 ```
 
-A mano (latencias medidas con el banco, de la pantalla de la consola al frame en el PC, con la
-pantalla de prueba estática; * medido con ffmpeg y los mismos flags, sin la ventana de ffplay):
+A mano. Latencia **tal como se ve en la pantalla del PC** (`tools/glass.py`: la consola pinta su
+reloj y a cada reproductor se le pide una captura del frame que está mostrando), UDP / HTTP / RTP:
 
-| Reproductor | Comando | Latencia |
+| Reproductor | Comando | En pantalla |
 |---|---|---|
-| **mpv** (RTP) | `mpv --profile=low-latency --untimed '--demuxer-lavf-o-add=protocol_whitelist=[file,udp,rtp]' stream.sdp` | **0,12 s** |
-| **mpv** (UDP) | `mpv --profile=low-latency --untimed udp://@:8008` | 0,14 s |
-| **ffplay** (UDP) | `ffplay -fflags nobuffer -flags low_delay -framedrop -sync ext udp://@:8008` | ~0,19 s * |
-| **VLC** | `vlc --network-caching=100 udp://@:8008` (o `http://192.168.100.212:8008/stream.ts`) | no medida (ver abajo) |
+| **mpv** | `mpv --profile=low-latency --untimed udp://@:8008` (RTP: añade `'--demuxer-lavf-o-add=protocol_whitelist=[file,udp,rtp]'` y abre `stream.sdp`) | **0,16 / 0,18 / 0,15 s** |
+| **VLC** | `vlc --network-caching=100 udp://@:8008` (o `http://192.168.100.212:8008/stream.ts`) | 0,36 / 0,30 / 0,46 s |
+| **ffplay** | `ffplay -fflags nobuffer -flags low_delay -framedrop -sync ext udp://@:8008` | ~0,18 s (su tubería, sin la ventana) |
+| VLC tal cual (sin flags) | — | 1,25 / 1,16 / 1,33 s |
+| mpv tal cual (sin flags) | — | 0,94 / 1,03 / 1,24 s |
 | **Kodi** | Fuentes → Red → Añadir URL → `http://192.168.100.212:8008/stream.ts` | — |
 | **Android TV / Fire TV** | VLC o MX Player → abrir la URL | — |
 
@@ -268,6 +269,30 @@ directo al transporte (UDP, HTTP, TCP o RTP).
   descarta frames por sí mismo. Siempre mantiene un búfer (`--network-caching`): para la menor
   latencia, mpv o ffplay.
 
+### En la pantalla del PC (de cristal a cristal)
+
+Medido con `tools/glass.py` (2026-11-29): la consola pinta su propio reloj como un código de barras
+con una franja en movimiento (para que el stream tenga movimiento), la app real lo emite, y en el
+PC se abre cada reproductor con su ventana y se le pide una captura del frame que está **mostrando**.
+Latencia = hora del PC de la captura - hora de la consola en ese frame, corregida por el desfase de
+reloj (medido por UDP).
+
+| Receptor | UDP | HTTP | RTP |
+|---|---|---|---|
+| ffmpeg, solo decodificar (consola + red + decodificación) | 0,179 s | 0,191 s | 0,170 s |
+| **mpv `--profile=low-latency --untimed`** | **0,160 s** | **0,182 s** | **0,151 s** |
+| VLC `--network-caching=100` | 0,356 s | 0,304 s | 0,455 s |
+| VLC tal cual | 1,249 s | 1,162 s | 1,328 s |
+| mpv tal cual | 0,942 s | 1,025 s | 1,239 s |
+
+- La consola entrega un frame decodificado en **0,17-0,19 s** en todos los modos; el resto es el
+  reproductor.
+- **VLC congelaba la imagen por UDP con un búfer corto** mientras el reloj del MPEG-TS (PCR) salía
+  en el mismo instante que cada frame (`-muxdelay 0`: el decodificador no tenía margen). Medido con
+  búfer de 100 ms: 0 y 0,1 s congelaban (latencia creciendo 1 s por segundo), 0,2 s es estable en
+  0,36 s. UDP usa ahora `-muxdelay 0,2`; HTTP sigue en 0, porque por TCP VLC es estable así (0,30 s)
+  y 0,2 solo añade retraso. mpv y ffplay no cambian.
+
 ### El retraso de HTTP/TCP, medido
 
 Con un receptor que va al ritmo de las marcas de tiempo (como un reproductor) y que se conecta 4 s
@@ -301,6 +326,9 @@ latencia de HTTP es la misma que la de UDP con ese receptor (0,596 s).
 - **Las marcas de tiempo salen del reloj de captura** (`-use_wallclock_as_timestamps`): ver la
   tabla de HTTP/TCP. Al reiniciarse el encoder por un cambio de ajuste, `+initial_discontinuity`
   le dice al reproductor que resincronice.
+- **Reconexión en HTTP/TCP**: ffmpeg sale cada vez que se desconecta un reproductor y el daemon lo
+  relanza. Su espera crecía 1, 4, 30, 30... s y no volvía a bajar (reabrir VLC podía costar 30 s);
+  ahora crece 1, 2, 4, 8, 30 s y vuelve al principio tras una tanda de más de 10 s.
 - **Firewall del PC**: tiene que dejar entrar el puerto UDP del stream (en RTP también el
   siguiente, para RTCP). Por ejemplo `sudo ufw allow 8000:8010/udp`.
 
@@ -323,10 +351,16 @@ SCREENSTREAM_PASS=linux python3 tools/bench.py       # la sesión completa
 - En UDP y RTP, la IP de destino debe ser la del cliente: usa `./tools/announce.sh` o
   *Configuración → Destino*.
 
-**Va lento.**
-- El receptor es lo que más pesa: mpv o ffplay con los flags de baja latencia (`tools/watch.sh`).
-- Comprueba los flags de VLC (sobre todo `--network-caching`).
-- Si usas TCP, cambia a UDP: el búfer del socket es el problema.
+**1-2 s de retraso, cambies lo que cambies en la consola.**
+- Es el **búfer del reproductor**, no la consola. Medido en pantalla: la parte de la consola
+  (captura, codificación, red y decodificación) son 0,17-0,19 s; VLC tal cual añade ~1 s
+  (`network-caching` de 1000 ms) y mpv tal cual también (su caché de red).
+- Usa `tools/watch.sh`, o los flags de la tabla de arriba: mpv baja a 0,15-0,18 s y VLC a
+  0,30-0,46 s.
+- En la ventana de VLC: *Herramientas → Preferencias → Mostrar ajustes: Todo → Entrada / Códecs →
+  Caché de red (ms)* = 100, o *Medio → Abrir ubicación de red → Mostrar más opciones → Caché*.
+- TCP es H.264 crudo sin marcas de tiempo: los reproductores no pueden ir a su ritmo. Mejor UDP, RTP
+  o HTTP.
 - El caudal del WiFi no suele ser el límite: TCP consola → PC da 10-16 Mbps con el ahorro de
   energía y 27-28 Mbps sin él, y el stream midió 2,5-3 Mbps con EmulationStation (más en un juego
   con mucho movimiento). Si el Wi-Fi va justo, prueba la calidad *Ligera*.

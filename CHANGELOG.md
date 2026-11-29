@@ -2,6 +2,20 @@
 
 ## Sin publicar
 
+### Latencia en la pantalla del PC (medida con `tools/glass.py`, 2026-11-29)
+
+- **`tools/glass.py`** + **`tools/glass_painter.py`**: la consola pinta su reloj como código de
+  barras, la app real lo emite y a cada reproductor (con su ventana) se le pide una captura del
+  frame que muestra. La consola entrega un frame decodificado en 0,17-0,19 s; los ~1-2 s que se
+  ven son el búfer del reproductor (VLC y mpv tal cual: ~1 s). Con los flags de baja latencia:
+  mpv 0,15-0,18 s, VLC `--network-caching=100` 0,30-0,46 s.
+- **UDP con `-muxdelay 0.2`**: con 0 el reloj del MPEG-TS salía en el mismo instante que cada frame
+  y VLC con búfer corto congelaba la imagen (latencia creciendo 1 s por segundo). HTTP sigue en 0
+  (estable así, y 0,2 solo suma).
+- **El supervisor ya no espera 30 s para reconectar**: el backoff mezclaba posición y valor
+  (1, 4, 30, 30... s y nunca bajaba); ahora 1, 2, 4, 8, 30 s y vuelve a empezar tras una tanda
+  estable. Además, un solo supervisor por encoder (antes podían quedar dos vigilando el mismo).
+
 ### Latencia (medida con el banco nuevo, 2026-11-29)
 
 - **Las marcas de tiempo salen del reloj de captura** (`-use_wallclock_as_timestamps`, sin

@@ -168,21 +168,22 @@ On a PC the quickest way is `tools/watch.sh`, which opens the player with its lo
 `--player` and `--print`:
 
 ```bash
-tools/watch.sh --mode udp --port 8008                      # mpv, ~0.14 s
-tools/watch.sh --player ffplay --mode udp --port 8008      # ~0.19 s
-tools/watch.sh --mode rtp --host 192.168.100.212           # RTP + SDP, ~0.12 s (fastest)
+tools/watch.sh --mode udp --port 8008                      # mpv, ~0.16 s on screen
+tools/watch.sh --player ffplay --mode udp --port 8008      # ~0.18 s
+tools/watch.sh --mode rtp --host 192.168.100.212           # RTP + SDP, ~0.15 s on screen (fastest)
 tools/watch.sh --player vlc --mode http --print            # only prints the command
 ```
 
-By hand (latencies measured with the bench, from the console screen to the frame on the PC, on the
-static test screen; * measured with ffmpeg and the same flags, without ffplay's window):
+By hand. Latency **as seen on the PC's screen** (`tools/glass.py`: the console paints its clock,
+each player is asked for a screenshot of the frame it is showing), UDP / HTTP / RTP:
 
-| Player | Command | Latency |
+| Player | Command | On screen |
 |---|---|---|
-| **mpv** (RTP) | `mpv --profile=low-latency --untimed '--demuxer-lavf-o-add=protocol_whitelist=[file,udp,rtp]' stream.sdp` | **0.12 s** |
-| **mpv** (UDP) | `mpv --profile=low-latency --untimed udp://@:8008` | 0.14 s |
-| **ffplay** (UDP) | `ffplay -fflags nobuffer -flags low_delay -framedrop -sync ext udp://@:8008` | ~0.19 s * |
-| **VLC** | `vlc --network-caching=100 udp://@:8008` (or `http://192.168.100.212:8008/stream.ts`) | not measured (see below) |
+| **mpv** | `mpv --profile=low-latency --untimed udp://@:8008` (RTP: add `'--demuxer-lavf-o-add=protocol_whitelist=[file,udp,rtp]'` and open `stream.sdp`) | **0.16 / 0.18 / 0.15 s** |
+| **VLC** | `vlc --network-caching=100 udp://@:8008` (or `http://192.168.100.212:8008/stream.ts`) | 0.36 / 0.30 / 0.46 s |
+| **ffplay** | `ffplay -fflags nobuffer -flags low_delay -framedrop -sync ext udp://@:8008` | ~0.18 s (its pipeline, without the window) |
+| VLC as it comes (no flags) | — | 1.25 / 1.16 / 1.33 s |
+| mpv as it comes (no flags) | — | 0.94 / 1.03 / 1.24 s |
 | **Kodi** | Sources → Network → Add URL → `http://192.168.100.212:8008/stream.ts` | — |
 | **Android TV / Fire TV** | VLC or MX Player → open the URL | — |
 
@@ -269,6 +270,28 @@ to the transport (UDP, HTTP, TCP or RTP).
   frames by itself. It always keeps a buffer (`--network-caching`): for the lowest latency use mpv
   or ffplay.
 
+### On the PC's screen (glass-to-glass)
+
+Measured with `tools/glass.py` (2026-11-29): the console paints its own clock as a barcode with a
+moving band (so the stream has motion), the real app streams it, and on the PC each player is opened
+with its window and asked for a screenshot of the frame it is **showing**. Latency = PC time of the
+screenshot - console time in that frame, corrected by the clock offset (measured over UDP).
+
+| Receiver | UDP | HTTP | RTP |
+|---|---|---|---|
+| ffmpeg, decoding only (console + network + decoding) | 0.179 s | 0.191 s | 0.170 s |
+| **mpv `--profile=low-latency --untimed`** | **0.160 s** | **0.182 s** | **0.151 s** |
+| VLC `--network-caching=100` | 0.356 s | 0.304 s | 0.455 s |
+| VLC as it comes | 1.249 s | 1.162 s | 1.328 s |
+| mpv as it comes | 0.942 s | 1.025 s | 1.239 s |
+
+- The console delivers a decoded frame in **0.17-0.19 s** in every mode; the rest is the player.
+- **VLC froze the picture over UDP with a short buffer** while the MPEG-TS clock (PCR) left at the
+  same instant as each frame (`-muxdelay 0`: the decoder had no margin). Measured with a 100 ms
+  buffer: 0 and 0.1 s froze (latency growing 1 s per second), 0.2 s is stable at 0.36 s. UDP now
+  uses `-muxdelay 0.2`; HTTP keeps 0, because over TCP VLC is stable with it (0.30 s) and 0.2 only
+  adds delay. mpv and ffplay do not change.
+
 ### The HTTP/TCP delay, measured
 
 With a receiver that follows the timestamps (like a player) and connects 4 s after the stream
@@ -302,6 +325,9 @@ new one, HTTP latency matches UDP with the same receiver (0.596 s).
 - **Timestamps come from the capture clock** (`-use_wallclock_as_timestamps`): see the HTTP/TCP
   table. When the encoder restarts after a settings change, `+initial_discontinuity` tells the
   player to resynchronize.
+- **Reconnecting in HTTP/TCP**: ffmpeg exits whenever a player disconnects and the daemon
+  restarts it. Its backoff used to grow 1, 4, 30, 30... s and never reset (reopening VLC could mean
+  waiting 30 s); it now grows 1, 2, 4, 8, 30 s and starts over after a run longer than 10 s.
 - **The PC's firewall** must let the stream's UDP port in (with RTP also the next one, for RTCP),
   e.g. `sudo ufw allow 8000:8010/udp`.
 
@@ -324,10 +350,15 @@ SCREENSTREAM_PASS=linux python3 tools/bench.py       # the full session
 - With UDP and RTP the destination must be the client's IP: use `./tools/announce.sh` or
   *Settings → Destination*.
 
-**It feels slow.**
-- The receiver matters most: mpv or ffplay with the low-latency flags (`tools/watch.sh`).
-- Check the VLC flags (especially `--network-caching`).
-- If you are on TCP, switch to UDP: the socket buffer is the problem.
+**About 1-2 s of delay, whatever you change on the console.**
+- It is the **player's buffer**, not the console. Measured on screen: the console's part (capture,
+  encoding, network and decoding) is 0.17-0.19 s; VLC as it comes adds ~1 s (`network-caching`
+  1000 ms) and so does mpv as it comes (its network cache).
+- Use `tools/watch.sh`, or the flags in the table above: mpv drops to 0.15-0.18 s and VLC to
+  0.30-0.46 s.
+- In VLC's window: *Tools → Preferences → Show settings: All → Input / Codecs → Network caching
+  (ms)* = 100, or *Media → Open Network Stream → Show more options → Caching*.
+- TCP is raw H.264 with no timestamps, so players cannot pace it: prefer UDP, RTP or HTTP.
 - Wi-Fi throughput is rarely the limit: TCP from the console to the PC gets 10-16 Mbps with power
   saving on and 27-28 Mbps without it, while the stream measured 2.5-3 Mbps on EmulationStation
   (more in a game with a lot of motion). If the Wi-Fi is tight, try the *Light* quality.
