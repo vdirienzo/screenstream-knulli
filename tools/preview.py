@@ -38,7 +38,7 @@ PANTALLAS = [
     ("connection", ("menu", "accept")),
     ("quality", ("menu", "down", "down", "accept")),
     ("audio", ("menu", "down", "down", "down", "accept")),
-    ("language", ("menu", "down", "down", "down", "down", "accept")),
+    ("language", ("down", "down", "accept")),
     ("advanced", ("menu", "up", "accept", "down", "down")),
     ("port", ("menu", "up", "accept", "accept")),
     ("help", ("help",)),

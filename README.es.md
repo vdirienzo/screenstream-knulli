@@ -31,7 +31,8 @@ atrás sin tocar nada.
 **Inicio:** el estado (transmitiendo / detenido / error), a dónde se envía (o qué equipo está
 conectado), el bitrate y los fps reales, y **la dirección exacta que hay que abrir en la TV o el
 PC** (en RTP, la ruta del `stream.sdp` en la carpeta compartida de la consola). Debajo:
-*Iniciar/Detener transmisión* (A la enciende o la apaga), *Configuración*, *Cómo verlo* y *Salir*.
+*Iniciar/Detener transmisión* (A la enciende o la apaga), *Configuración*, *Idioma*, *Cómo verlo* y
+*Salir*.
 
 **Cómo verlo** (SELECT, desde cualquier pantalla): una guía por aplicación, con el comando o el
 enlace exacto para la conexión y el sonido actuales: *mpv en una PC* (el menor retraso), *VLC en
@@ -46,7 +47,6 @@ iPhone, o Kodi) y *Si no llega nada* (red, puertos del firewall, destino, anunci
 | **Destino** | solo en UDP y RTP: la TV o PC que recibe la imagen; un equipo que se anunció en la red, o la IP escrita a mano con la cruceta |
 | **Calidad** | *Fluida* (30 fps), *Equilibrada* (24 fps, deja más CPU al juego) o *Ligera* (20 fps, para un Wi-Fi lento o un juego exigente) |
 | **Audio** | *Desactivado* (por defecto, solo imagen: el menor retraso) o *Activado* (**experimental**: también el sonido del juego, en Opus; los reproductores retrasan la imagen para sincronizarla, ver [Con sonido](#con-sonido)). No está en TCP, que lleva H.264 crudo |
-| **Idioma** | automático (el de KNULLI) o English, Español (Latinoamérica), Português (Brasil), Français, Italiano, Deutsch, Русский |
 | **Avanzado** | puerto (cifra a cifra), cuadros por segundo, cuadros clave (GOP) y *Restablecer valores recomendados* (puerto 8008, 30 fps, la imagen entera renovada cada 15 cuadros) |
 
 | Botón | |
@@ -64,7 +64,7 @@ iPhone, o Kodi) y *Si no llega nada* (red, puertos del firewall, destino, anunci
 
 El panel está en **inglés** (por defecto), **español latinoamericano**, **portugués de Brasil**,
 **francés**, **italiano**, **alemán** y **ruso**. Sigue el idioma de KNULLI (`system.language` en `/userdata/system/knulli.conf`) y se
-puede forzar desde *Configuración → Idioma*. Las traducciones son catálogos **gettext**
+puede forzar desde *Inicio → Idioma* (la fila muestra el idioma en uso). Las traducciones son catálogos **gettext**
 (`console/locale/*.po`), editables con Poedit o Weblate; `tools/i18n-update.sh` regenera la
 plantilla tras cambiar textos y `python3 tools/preview.py <dir>` dibuja en PNG las pantallas
 principales de cada idioma sin necesidad de la consola. Los tests dibujan cada pantalla, en cada
@@ -104,7 +104,7 @@ paquetes TS (riesgo de corrupción). Las métricas salen del `-progress` del pro
 | *RTP + SDP (avanzado)* | H.264 crudo por RTP | la consola envía | hace falta | `stream.sdp`, de `smb://<IP-consola>/share/screenstream/stream.sdp`, o `tools/watch.sh --mode rtp` en un PC |
 
 - **START → Ports → ScreenStream** abre el panel de control: se enciende y se apaga desde ahí, y
-  se cambian la conexión, el destino, la calidad y el idioma, y en *Avanzado* el puerto, los fps y
+  se cambian la conexión, el destino, la calidad y el sonido, y en *Avanzado* el puerto, los fps y
   el GOP.
 - La consola te muestra la **dirección exacta** que tienes que abrir (también en
   `smb://<IP-consola>/share/screenstream/url.txt`).

@@ -30,7 +30,7 @@ changing anything.
 **Home:** the state (Streaming / Stopped / Error), where it is sending to (or which device is
 connected), the actual bitrate and fps, and **the exact address to open on the TV or PC** (with
 RTP, the path to `stream.sdp` in the console's shared folder). Below it: *Start/Stop streaming*
-(A toggles it), *Settings*, *How to watch* and *Exit*.
+(A toggles it), *Settings*, *Language*, *How to watch* and *Exit*.
 
 **How to watch** (SELECT, from anywhere): one guide per app, with the exact command or link for
 the current connection and sound: *mpv on a PC* (the lowest delay), *VLC on a PC* (where its
@@ -45,7 +45,6 @@ and *If nothing arrives* (network, firewall ports, destination, announcing the P
 | **Destination** | UDP and RTP only: the TV or PC that receives the picture; a device that announced itself on the network, or an IP typed in with the D-pad |
 | **Quality** | *Smooth* (30 fps), *Balanced* (24 fps, leaves more CPU for the game) or *Light* (20 fps, for slow Wi-Fi or a demanding game) |
 | **Audio** | *Off* (default, picture only: the lowest delay) or *On* (**experimental**: the game's sound too, in Opus; players delay the picture to keep it in sync, see [With sound](#with-sound)). Not available with TCP, which carries raw H.264 only |
-| **Language** | automatic (KNULLI's) or English, Español (Latinoamérica), Português (Brasil), Français, Italiano, Deutsch, Русский |
 | **Advanced** | port (digit by digit), frames per second, keyframes (GOP) and *Restore recommended settings* (port 8008, 30 fps, the whole picture refreshed every 15 frames) |
 
 | Button | |
@@ -63,7 +62,7 @@ and *If nothing arrives* (network, firewall ports, destination, announcing the P
 
 The panel is in **English** (default), **Latin American Spanish**, **Brazilian Portuguese**,
 **French**, **Italian**, **German** and **Russian**. It follows KNULLI's language (`system.language` in `/userdata/system/knulli.conf`) and
-can be forced in *Settings → Language*. Translations are **gettext** catalogs
+can be forced in *Home → Language* (the row shows the language in use). Translations are **gettext** catalogs
 (`console/locale/*.po`), editable with Poedit or Weblate; `tools/i18n-update.sh` regenerates the
 template after changing texts, and `python3 tools/preview.py <dir>` renders the main screens in
 every language to PNG, without the console. The tests render every screen, in every state and
@@ -103,7 +102,7 @@ have to be reassembled (risk of corruption). The metrics come from ffmpeg's own 
 | *RTP + SDP (advanced)* | raw H.264 over RTP | the console sends | required | `stream.sdp`, from `smb://<console-IP>/share/screenstream/stream.sdp`, or `tools/watch.sh --mode rtp` on a PC |
 
 - **START → Ports → ScreenStream** opens the control panel: you start and stop the stream from
-  there, change the connection, destination, quality and language, and, under *Advanced*, the
+  there, change the connection, destination, quality and sound, and, under *Advanced*, the
   port, fps and GOP.
 - The console shows the **exact address** to open (also in
   `smb://<console-IP>/share/screenstream/url.txt`).

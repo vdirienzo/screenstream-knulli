@@ -77,6 +77,12 @@ def test_la_lista_del_inicio_da_la_vuelta():
     assert _focused(_vista(nav))["label"] == "Exit"
 
 
+def test_el_inicio_tiene_el_idioma():
+    # the language is in the main menu, right after the Settings
+    items = [f["label"] for f in _vista(menu.Nav())["items"]]
+    assert items == ["Start streaming", "Settings", "Language", "How to watch", "Exit"]
+
+
 def test_start_abre_los_ajustes_y_b_vuelve():
     nav, _ = _nav("menu")
     assert _vista(nav)["title"] == "Settings"
@@ -121,8 +127,13 @@ def test_los_ajustes_muestran_el_valor_de_cada_opcion():
     assert filas["Connection"] == "Send to a device (UDP)"
     assert filas["Destination"] == "192.168.100.215"
     assert filas["Quality"] == "Smooth"
-    assert filas["Language"] == "Automatic (English)"
     assert "Advanced" in filas
+
+
+def test_el_idioma_no_esta_en_los_ajustes():
+    # it's in the main menu: changing it is one click, not a trip through Settings
+    etiquetas = [f["label"] for f in _vista(_ajustes())["rows"]]
+    assert "Language" not in etiquetas
 
 
 def test_la_opcion_enfocada_se_explica():
@@ -257,7 +268,7 @@ def test_una_calidad_a_mano_sale_como_personalizada():
 
 
 def test_elegir_el_idioma():
-    nav = _ajustes()
+    nav = menu.Nav()
     _ir_a(nav, "Language")
     nav.handle("accept", STATUS, ())
     etiquetas = [f["label"] for f in _vista(nav)["rows"]]
@@ -268,10 +279,30 @@ def test_elegir_el_idioma():
     assert nav.handle("accept", STATUS, ()) == [("set", {"language": "fr"})]
 
 
+def test_el_idioma_se_abre_desde_el_inicio():
+    # one click: A on the Language row of the main menu opens the list of
+    # languages right away (no Settings in between)
+    nav = menu.Nav()
+    _ir_a(nav, "Language")
+    nav.handle("accept", STATUS, ())
+    vista = _vista(nav)
+    assert vista["screen"] == "list"
+    assert vista["title"] == "Language"
+    assert _focused(vista)["label"] == "Automatic (English)"
+
+
+def test_b_en_la_lista_de_idiomas_vuelve_al_inicio():
+    nav = menu.Nav()
+    _ir_a(nav, "Language")
+    nav.handle("accept", STATUS, ())
+    nav.handle("back", STATUS, ())
+    assert _vista(nav)["screen"] == "home"
+
+
 def test_el_idioma_elegido_se_ve_con_su_nombre():
     fr = dict(STATUS, language="fr")
-    filas = {f["label"]: f["value"] for f in _vista(_nav("menu", status=fr)[0], fr)["rows"]}
-    assert filas["Language"] == "Français"
+    items = {f["label"]: f.get("value", "") for f in _vista(menu.Nav(), fr)["items"]}
+    assert items["Language"] == "Français"
 
 
 # --- Advanced ----------------------------------------------------------------
@@ -591,7 +622,7 @@ def test_todo_texto_visible_pasa_por_el_traductor():
         ("menu", "up", "accept", "up", "accept"),
         ("menu", "down", "accept", "up", "accept"), ("help",), ("help", "accept"),
         ("help", "down", "accept"), ("help", "down", "down", "accept"), ("help", "up", "accept"),
-        ("menu", "down", "down", "down", "down", "accept"),
+        ("down", "down", "accept"),
     ]
     estados = [STATUS, dict(STATUS, state="on", bitrate_kbps=900, fps_measured=25),
                dict(STATUS, state="error", error_code="no_target", target=""),
@@ -613,10 +644,10 @@ def test_todo_texto_visible_pasa_por_el_traductor():
 def test_automatico_usa_el_nombre_corto_del_idioma():
     # "Automatic (Español (Latinoamérica))" reads badly: the variant is already
     # visible in the list itself
-    nav = _ajustes()
+    nav = menu.Nav()
     vista = nav.view(STATUS, (), EN, system_lang="es-419")
-    filas = {f["label"]: f["value"] for f in vista["rows"]}
-    assert filas["Language"] == "Automatic (Español)"
+    items = {f["label"]: f.get("value", "") for f in vista["items"]}
+    assert items["Language"] == "Automatic (Español)"
     _ir_a(nav, "Language")
     nav.handle("accept", STATUS, ())
     primera = nav.view(STATUS, (), EN, system_lang="pt-BR")["rows"][0]["label"]

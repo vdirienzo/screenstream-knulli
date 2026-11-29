@@ -2,6 +2,21 @@
 
 ## Sin publicar
 
+### El idioma, en el menú principal
+
+- **El idioma sale de *Configuración* y entra en el menú principal**, entre *Configuración* y
+  *Cómo verlo*. Cambiarlo era un viaje de cinco pasos (*START* → cuatro veces ↓ → *A* → elegir →
+  *A*); ahora son dos: *A* sobre la fila *Idioma* y *A* sobre el idioma.
+- La fila **enseña el idioma en uso** a la derecha, como las demás: `Automatic (Español)` cuando
+  sigue al de la consola, o el nombre del idioma elegido (`Français`). Con siete idiomas, se ve de
+  un vistazo en cuál está el panel sin abrir la lista.
+- El inicio sigue con **cinco filas**: caben porque la caja de la URL es 6 px más baja (192..240)
+  y el paso de las filas baja de 34 a 29 px, con la banda de foco a 32 px. Verificado con la
+  fuente real de la consola en los siete idiomas: ningún texto se corta, ni se sale de su banda,
+  ni pisa al de al lado (holgura mínima: 2 px).
+- Los catálogos **no cambian**: los textos `Language` y `Automatic ({name})` ya estaban
+  traducidos; sólo cambia dónde se usan.
+
 ### Sonido, guías por aplicación y tres idiomas más
 
 - **Audio, experimental** (*Configuración → Audio*, apagado por defecto): el sonido del juego, grabado del monitor

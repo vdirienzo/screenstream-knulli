@@ -45,6 +45,23 @@ def test_el_inicio_muestra_estado_url_y_opciones():
     assert any("3058 kbps" in t for t in textos)
 
 
+def test_el_inicio_muestra_el_idioma_a_la_derecha():
+    ops = layout.build(_vista(status=dict(vistas.STATUS, language="fr")))
+    textos = _textos(ops)
+    assert "Language" in textos
+    assert "Français" in textos
+
+
+def test_las_cinco_opciones_del_inicio_caben_antes_de_los_avisos():
+    # the language made it a fifth option: they all have to fit between the
+    # URL box and the notices
+    ops = layout.build(_vista())
+    salida = [o for o in ops if o.get("kind") == "text" and o["text"] == "Exit"][0]
+    assert salida["y"] + salida["size"] * 1.15 <= layout.Y_MENSAJE
+    arriba = [o for o in ops if o.get("kind") == "text" and o["text"] == "Start streaming"][0]
+    assert arriba["y"] >= 240
+
+
 def test_el_estado_tiene_su_color():
     def color_de(state):
         ops = layout.build(_vista(status=dict(vistas.STATUS, state=state)))

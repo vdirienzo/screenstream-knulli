@@ -36,6 +36,13 @@ Y_PISTAS = 446          # button prompts bar
 Y_MENSAJE = 394         # notices and errors (two lines)
 LINEA_MENSAJE = 20
 
+# The options of the main menu. There are five of them (the language is one of
+# them), and they all have to fit between the URL box and the notices: with a
+# step of 29 the last one ends at 390, and the notices start at 394.
+Y_OPCIONES = 246
+ALTO_OPCION = 32
+PASO_OPCION = 29
+
 
 def estimate(text, size, bold=False):
     """Estimated width of a text in px (when there's no real measure)."""
@@ -164,21 +171,22 @@ def _inicio(view, lz):
 
     # the URL to open in VLC, highlighted: the label on top so that the URL
     # has the whole width (an HTTP URL is long)
-    ops.append(rect(MARGEN, 194, ANCHO - 2 * MARGEN, 54, color=PANEL, radius=8))
+    ops.append(rect(MARGEN, 192, ANCHO - 2 * MARGEN, 48, color=PANEL, radius=8))
     hueco = ANCHO - 2 * MARGEN - 32
-    ops.append(texto(lz.fit(view.get("url_label", ""), 13, hueco), MARGEN + 16, 199, 13, TENUE))
+    ops.append(texto(lz.fit(view.get("url_label", ""), 13, hueco), MARGEN + 16, 197, 13, TENUE))
     # a long URL (the RTP SDP) is drawn smaller before being cut: if it gets cut it
     # can no longer be copied
     url = view.get("url", "")
     size = next((n for n in (20, 18, 16, 14) if lz.ancho(url, n, True) <= hueco), 14)
-    ops.append(texto(lz.fit(url, size, hueco, True), MARGEN + 16, 216 + (20 - size) // 2,
+    ops.append(texto(lz.fit(url, size, hueco, True), MARGEN + 16, 214 + (20 - size) // 2,
                      size, AZUL, True))
 
     # the options
-    y = 256
+    y = Y_OPCIONES
     for item in view.get("items") or []:
-        ops += _fila(item["label"], "", item.get("focused"), True, False, False, y, 34, lz)
-        y += 34
+        ops += _fila(item["label"], item.get("value", ""), item.get("focused"),
+                     True, False, False, y, ALTO_OPCION, lz)
+        y += PASO_OPCION
     return ops
 
 

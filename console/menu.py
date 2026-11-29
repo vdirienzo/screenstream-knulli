@@ -68,8 +68,10 @@ FPS_CHOICES = (15, 20, 24, 25, 30)
 GOP_CHOICES = (4, 6, 10, 12, 15, 30)
 RECOMMENDED = {k: sscfg.DEFAULT_CONFIG[k] for k in ("port", "fps", "gop")}
 
-HOME_ITEMS = ("toggle", "settings", "help", "exit")
-SETTINGS_ROWS = ("mode", "target", "quality", "audio", "language", "advanced")
+# The main menu. The language is here (and not in Settings) so that changing it
+# is one click away: A on it opens the list of languages right away.
+HOME_ITEMS = ("toggle", "settings", "language", "help", "exit")
+SETTINGS_ROWS = ("mode", "target", "quality", "audio", "advanced")
 ADVANCED_ROWS = ("port", "fps", "gop", "reset")
 
 ROW_LABELS = {
@@ -253,6 +255,10 @@ class Nav:
                 return [("toggle",)]
             if item == "exit":
                 return [("quit",)]
+            if item == "language":
+                # the list of languages opens right here: no trip through Settings
+                self._abrir("language", status, clients)
+                return []
             self.stack.append({"screen": SETTINGS if item == "settings" else HELP,
                                "focus": 0})
         elif action == "back":
@@ -445,7 +451,7 @@ class Nav:
         status = status or {}
         pantalla = self.top["screen"]
         if pantalla == HOME:
-            vista = self._vista_inicio(status, tr, diag_text)
+            vista = self._vista_inicio(status, tr, system_lang, diag_text)
         elif pantalla == HELP:
             vista = self._vista_ayuda(status, tr)
         elif pantalla == GUIDE:
@@ -477,7 +483,7 @@ class Nav:
             return {"text": tr("Something went wrong."), "kind": "error"}
         return None
 
-    def _vista_inicio(self, status, tr, diag_text):
+    def _vista_inicio(self, status, tr, system_lang, diag_text):
         state = status.get("state", "off")
         on = state == "on"
         mode = status.get("mode", "udp")
@@ -500,8 +506,16 @@ class Nav:
         if on:
             lineas.append("%d kbps · %d fps" % (round(status.get("bitrate_kbps") or 0),
                                                 round(status.get("fps_measured") or 0)))
-        etiquetas = [tr("Stop streaming") if on else tr("Start streaming"),
-                     tr("Settings"), tr("How to watch"), tr("Exit")]
+        # the language shows its value on the right: the user sees which one is
+        # in use without opening the list
+        opciones = [
+            {"label": tr("Stop streaming") if on else tr("Start streaming"), "value": ""},
+            {"label": tr("Settings"), "value": ""},
+            {"label": tr("Language"),
+             "value": self._valor("language", status, tr, system_lang)},
+            {"label": tr("How to watch"), "value": ""},
+            {"label": tr("Exit"), "value": ""},
+        ]
         ip = status.get("console_ip")
         return {
             "screen": "home",
@@ -512,8 +526,8 @@ class Nav:
             "lines": lineas,
             "url_label": tr("Open in mpv or VLC"),
             "url": vlc_url(status),
-            "items": [{"label": e, "focused": i == self.top["focus"]}
-                      for i, e in enumerate(etiquetas)],
+            "items": [dict(opcion, focused=i == self.top["focus"])
+                      for i, opcion in enumerate(opciones)],
             "diag": diag_text if self.diag else None,
             "hints": [("A", tr("Select")), ("B", tr("Exit")), ("START", tr("Settings"))],
         }

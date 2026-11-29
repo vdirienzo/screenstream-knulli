@@ -42,7 +42,7 @@ CLIENTS = [{"ip": "192.168.100.%d" % n} for n in (50, 51, 52, 53, 54, 55, 56)]
 # Each walk ends on a different screen.
 RECORRIDOS = [
     (),                                                     # Home
-    ("down",), ("down", "down"), ("up",),                   # each Home option
+    ("down",), ("down", "down"), ("down", "down", "down"), ("up",),   # each Home option
     ("menu",),                                              # Settings
     ("menu", "down"), ("menu", "down", "down"),
     ("menu", "down", "down", "down"), ("menu", "up"),
@@ -55,8 +55,8 @@ RECORRIDOS = [
     ("menu", "down", "down", "accept", "down", "down"),
     ("menu", "down", "down", "down", "accept"),             # Audio
     ("menu", "down", "down", "down", "accept", "down"),
-    ("menu", "down", "down", "down", "down", "accept"),     # Language
-    ("menu", "down", "down", "down", "down", "accept") + ("down",) * 7,
+    ("down", "down", "accept"),                             # Language
+    ("down", "down", "accept") + ("down",) * 7,
     ("menu", "up", "accept"),                               # Advanced
     ("menu", "up", "accept", "down"), ("menu", "up", "accept", "down", "down"),
     ("menu", "up", "accept", "up"),
