@@ -31,6 +31,7 @@ ESTADOS = [
     dict(STATUS, mode="http", state="off"),
     dict(STATUS, mode="tcp", state="on", client=None, fps=27, gop=9),
     dict(STATUS, language="pt-BR", fps=24, gop=6),
+    dict(STATUS, mode="rtp", state="on", bitrate_kbps=2600, fps_measured=30),
 ]
 
 CLIENTS = [{"ip": "192.168.100.%d" % n} for n in (50, 51, 52, 53, 54, 55, 56)]

@@ -29,7 +29,7 @@ DEFAULT_CONFIG = {
     "language": "auto",
 }
 
-MODES = ("udp", "http", "tcp")
+MODES = ("udp", "http", "tcp", "rtp")
 PRESETS = ("ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow")
 PORT_RANGE = (1, 65535)
 FPS_RANGE = (5, 60)

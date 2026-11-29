@@ -147,3 +147,14 @@ def test_el_banco_puede_pedir_el_pipeline_antiguo():
     assert cmd[cmd.index("-vf") + 1] == "settb=AVTB,setpts=N/30/TB,fps=30,format=yuv420p"
     assert "-use_wallclock_as_timestamps" not in cmd
     assert "-fflags" not in cmd
+
+
+# --- RTP + SDP mode --------------------------------------------------------------
+
+
+def test_build_command_rtp():
+    cmd = screencastd.build_command(_cfg(mode="rtp"), "/tmp/p.txt", sdp_path="/tmp/s.sdp")
+    assert cmd[cmd.index("-f", cmd.index("-progress")) + 1] == "rtp"
+    assert cmd[cmd.index("-sdp_file") + 1] == "/tmp/s.sdp"
+    assert cmd[-1] == "rtp://10.0.0.5:8008?pkt_size=1200"
+    assert "-mpegts_flags" not in cmd

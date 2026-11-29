@@ -33,6 +33,11 @@ CONFIG_PATH = "/userdata/screenstream/config.json"
 SOCK_PATH = "/var/run/screenstream.sock"
 LOCK_PATH = "/var/run/screenstream.pid"
 PROGRESS_PATH = "/tmp/screenstream-progress.txt"
+# RTP mode: ffmpeg writes the session description here (players need it
+# to know the codec and the port). It's in the folder that KNULLI shares over SMB.
+SDP_PATH = "/userdata/screenstream/stream.sdp"
+# Modes in which the console sends to an IP (they need a destination).
+PUSH_MODES = ("udp", "rtp")
 DISCOVER_PORT = 8007
 METRICS_INTERVAL = 0.5
 BACKOFF = (1, 2, 4, 8, 30)
@@ -71,7 +76,7 @@ def release_lock(lock_path=LOCK_PATH):
         pass
 
 
-def build_command(cfg, progress_path=PROGRESS_PATH, tuning=None):
+def build_command(cfg, progress_path=PROGRESS_PATH, tuning=None, sdp_path=SDP_PATH):
     """Builds the ffmpeg line. It's a list of arguments: it never goes
     through a shell.
 
@@ -130,6 +135,11 @@ def build_command(cfg, progress_path=PROGRESS_PATH, tuning=None):
     elif mode == "tcp":
         cmd += ["-listen", "1", "-f", "h264",
                 "tcp://0.0.0.0:%d?listen=1" % port]
+    elif mode == "rtp":
+        # raw H.264 over RTP: no MPEG-TS (no PCR or demuxer buffer), the
+        # lowest delay with mpv/ffplay. 1200 bytes fit in any MTU.
+        cmd += ["-f", "rtp", "-sdp_file", sdp_path,
+                "rtp://%s:%d?pkt_size=1200" % (cfg["target"], port)]
     else:
         raise ValueError("modo desconocido: %r" % (mode,))
     return cmd
@@ -299,6 +309,9 @@ class Daemon:
             return "udp://@:%d" % port
         if mode == "tcp":
             return "tcp://%s:%d" % (self.console_ip, port)
+        if mode == "rtp":
+            # the player opens the SDP, which is in the shared folder
+            return "smb://%s/share/screenstream/stream.sdp" % self.console_ip
         return "http://%s:%d/stream.ts" % (self.console_ip, port)
 
     # ------------------------------------------------------------- encoder
@@ -324,7 +337,7 @@ class Daemon:
                 return {"ok": True, "already": True}
             self._limpiar_error()
 
-            if self.cfg["mode"] == "udp" and not self.cfg["target"]:
+            if self.cfg["mode"] in PUSH_MODES and not self.cfg["target"]:
                 return self._fallo("no_target",
                                    "sin destino UDP: announces el cliente o pon una IP")
 
@@ -341,7 +354,9 @@ class Daemon:
                                    port=self.cfg["port"])
 
             try:
-                cmd = build_command(self.cfg, self.progress_path)
+                cmd = build_command(self.cfg, self.progress_path,
+                                    sdp_path=os.path.join(os.path.dirname(self.config_path),
+                                                          "stream.sdp"))
             except (KeyError, ValueError) as exc:
                 return self._fallo("config_invalid", str(exc))
 
@@ -466,7 +481,7 @@ class Daemon:
     def _refresh_client(self):
         mode = self.cfg["mode"]
         port = int(self.cfg["port"])
-        if mode == "udp":
+        if mode in PUSH_MODES:
             # en udp no hay conexion que mirar: el destino es el que se
             # configuro, y la ultima IP que se anuncio.
             with self._lock:

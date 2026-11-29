@@ -492,3 +492,42 @@ def test_el_error_de_puerto_nombra_el_puerto_que_fallo():
     vista = _vista(menu.Nav(), dict(STATUS, state="error", error_code="port_busy",
                                     port=8010, error_args={"port": 8008}))
     assert vista["message"]["text"] == "Port 8008 is already in use."
+
+
+# --- RTP mode ------------------------------------------------------------------
+
+RTP = dict(STATUS, mode="rtp")
+
+
+def test_la_conexion_ofrece_rtp():
+    nav = _ajustes()
+    nav.handle("accept", STATUS, ())
+    etiquetas = [f["label"] for f in _vista(nav)["rows"]]
+    assert etiquetas[-1] == "RTP + SDP (advanced)"
+    for _ in range(3):
+        nav.handle("down", STATUS, ())
+    assert nav.handle("accept", STATUS, ()) == [("set", {"mode": "rtp"})]
+
+
+def test_la_url_rtp_es_el_sdp():
+    assert menu.vlc_url(dict(RTP, console_ip="10.0.0.2")) == \
+        "smb://10.0.0.2/share/screenstream/stream.sdp"
+
+
+def test_en_rtp_el_destino_se_usa():
+    nav, _ = _nav("menu", status=RTP)
+    filas = {f["label"]: f for f in _vista(nav, RTP)["rows"]}
+    assert filas["Destination"]["enabled"]
+    assert filas["Destination"]["value"] == "192.168.100.215"
+
+
+def test_en_rtp_el_inicio_dice_a_donde_envia():
+    textos = _textos(_vista(menu.Nav(), dict(RTP, state="on")))
+    assert "Sending to 192.168.100.215" in textos
+
+
+def test_la_ayuda_de_rtp_explica_el_sdp():
+    nav, _ = _nav("help", status=RTP)
+    textos = " ".join(_textos(_vista(nav, RTP)))
+    assert "stream.sdp" in textos
+    assert "firewall" in textos

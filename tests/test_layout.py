@@ -197,3 +197,15 @@ def test_wrap_respeta_el_espacio_de_no_separacion():
         lineas = lz.wrap(texto, 16, ancho)
         assert not any(l.startswith(":") for l in lineas), (ancho, lineas)
     assert "recommandé\u00a0:" in " ".join(lz.wrap(texto, 16, 200))
+
+
+def test_una_url_larga_se_achica_en_vez_de_cortarse():
+    # RTP: the URL is the SDP in the shared folder, ~50 characters
+    status = dict(vistas.STATUS, mode="rtp", state="on")
+    medir = vistas.medida_real() or layout.estimate
+    cortes = []
+    ops = layout.build(_vista(status=status), medir, cortes)
+    url = [o for o in ops if o.get("kind") == "text" and o["text"].startswith("smb://")]
+    assert url and url[0]["text"] == "smb://192.168.100.212/share/screenstream/stream.sdp"
+    assert url[0]["size"] < 20
+    assert not cortes

@@ -40,7 +40,13 @@ MODES = (
         "player, with a little more delay.")),
     ("tcp", N_("TCP (advanced)"),
      N_("Raw H.264 video over TCP, for video players that need it.")),
+    ("rtp", N_("RTP + SDP (advanced)"),
+     N_("The lowest delay with mpv or ffplay. Open stream.sdp, it's in the "
+        "console's shared folder.")),
 )
+
+# Modes in which the console sends to an IP: they're the ones that need a Destination.
+PUSH_MODES = ("udp", "rtp")
 
 # Quality presets. They come from the latency bench: GOP barely changes the
 # latency (4/6/12 -> 0.98/0.97/0.97 s), only the recovery after a lost
@@ -95,8 +101,8 @@ ROW_HELP = {
 # Pressing A on Destination outside UDP: what to do (the description already says why).
 TARGET_OFF_ACTION = N_("Change the Connection to UDP to choose a destination.")
 
-TARGET_OFF = N_("Only used with “Send to a device (UDP)”. With HTTP or TCP, the "
-                "TV or PC connects to the console.")
+TARGET_OFF = N_("Only used with “Send to a device (UDP)” and with RTP. With HTTP or "
+                "TCP, the TV or PC connects to the console.")
 
 # The daemon's errors, by code (its texts are only for its log).
 ERRORS = {
@@ -119,6 +125,9 @@ def vlc_url(status):
         return "udp://@:%d" % port
     if mode == "tcp":
         return "tcp://%s:%d" % (ip, port)
+    if mode == "rtp":
+        # the player opens the SDP, which is in the folder that KNULLI shares
+        return "smb://%s/share/screenstream/stream.sdp" % ip
     return "http://%s:%d/stream.ts" % (ip, port)
 
 
@@ -223,7 +232,7 @@ class Nav:
                                   "set": {"mode": m}} for m, nombre, desc in MODES],
                         status.get("mode"))
         elif fila == "target":
-            if status.get("mode", "udp") != "udp":
+            if status.get("mode", "udp") not in PUSH_MODES:
                 return [("notice", TARGET_OFF_ACTION, {}, "info")]
             self._lista("target", self._destinos(status, clients), status.get("target"))
         elif fila == "quality":
@@ -385,7 +394,7 @@ class Nav:
         on = state == "on"
         mode = status.get("mode", "udp")
         lineas = []
-        if mode == "udp":
+        if mode in PUSH_MODES:
             destino = status.get("target")
             if not destino:
                 lineas.append(tr("No destination yet: choose one in Settings."))
@@ -428,7 +437,7 @@ class Nav:
                     return tr(nombre)
             return str(status.get("mode", ""))
         if fila == "target":
-            if status.get("mode", "udp") != "udp":
+            if status.get("mode", "udp") not in PUSH_MODES:
                 return tr("Not needed")
             return status.get("target") or tr("Not set")
         if fila == "quality":
@@ -456,7 +465,7 @@ class Nav:
         pantalla = self.top["screen"]
         filas = SETTINGS_ROWS if pantalla == SETTINGS else ADVANCED_ROWS
         focus = self.top["focus"]
-        udp = status.get("mode", "udp") == "udp"
+        udp = status.get("mode", "udp") in PUSH_MODES   # does it need a destination?
         vista_filas = []
         for i, fila in enumerate(filas):
             vista_filas.append({
@@ -554,10 +563,19 @@ class Nav:
         pasos = [
             {"text": tr("1. Connect the TV or PC to the same Wi-Fi network as the console."),
              "style": "text"},
-            {"text": tr("2. Open this link in VLC:"), "style": "text"},
-            {"text": "vlc --network-caching=100 " + url, "style": "code"},
         ]
-        if status.get("mode", "udp") == "udp":
+        if status.get("mode") == "rtp":
+            pasos += [
+                {"text": tr("2. Open stream.sdp in VLC, mpv or ffplay. It's in the "
+                            "console's shared folder:"), "style": "text"},
+                {"text": url, "style": "code"},
+            ]
+        else:
+            pasos += [
+                {"text": tr("2. Open this link in VLC:"), "style": "text"},
+                {"text": "vlc --network-caching=100 " + url, "style": "code"},
+            ]
+        if status.get("mode", "udp") in PUSH_MODES:
             pasos += [
                 {"text": tr("3. If the PC has a firewall, it must let in UDP port {port}.")
                  .format(port=status.get("port", RECOMMENDED["port"])), "style": "text"},

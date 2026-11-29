@@ -90,3 +90,8 @@ def test_rechaza_un_idioma_desconocido():
     clean, errors = sscfg.validate({"language": "klingon"})
     assert clean["language"] == "auto"
     assert errors
+
+
+def test_acepta_el_modo_rtp():
+    clean, errors = sscfg.validate({"mode": "rtp"})
+    assert clean["mode"] == "rtp" and errors == []

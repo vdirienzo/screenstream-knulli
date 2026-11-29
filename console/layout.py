@@ -167,8 +167,12 @@ def _inicio(view, lz):
     ops.append(rect(MARGEN, 194, ANCHO - 2 * MARGEN, 54, color=PANEL, radius=8))
     hueco = ANCHO - 2 * MARGEN - 32
     ops.append(texto(lz.fit(view.get("url_label", ""), 13, hueco), MARGEN + 16, 199, 13, TENUE))
-    ops.append(texto(lz.fit(view.get("url", ""), 20, hueco, True), MARGEN + 16, 216, 20,
-                     AZUL, True))
+    # a long URL (the RTP SDP) is drawn smaller before being cut: if it gets cut it
+    # can no longer be copied
+    url = view.get("url", "")
+    size = next((n for n in (20, 18, 16, 14) if lz.ancho(url, n, True) <= hueco), 14)
+    ops.append(texto(lz.fit(url, size, hueco, True), MARGEN + 16, 216 + (20 - size) // 2,
+                     size, AZUL, True))
 
     # the options
     y = 256

@@ -335,3 +335,24 @@ def test_el_error_de_puerto_dice_el_puerto_que_fallo(daemon, monkeypatch):
     monkeypatch.setattr(screencastd, "port_in_use", lambda port: True)
     daemon.start()
     assert daemon.status()["error_args"] == {"port": 8008}
+
+
+# --- RTP mode ------------------------------------------------------------------
+
+
+def test_rtp_sin_destino_da_no_target(daemon):
+    daemon.cfg = dict(daemon.cfg, mode="rtp", target="")
+    daemon.start()
+    assert daemon.status()["error_code"] == "no_target"
+
+
+def test_rtp_escribe_el_sdp_junto_a_la_config(daemon, tmp_path):
+    daemon.cfg = dict(daemon.cfg, mode="rtp")
+    daemon.start()
+    cmd = daemon.arrancados[-1].cmd
+    assert cmd[cmd.index("-sdp_file") + 1] == str(tmp_path / "stream.sdp")
+
+
+def test_la_url_rtp_es_el_sdp_de_la_carpeta_compartida(daemon):
+    daemon.cfg = dict(daemon.cfg, mode="rtp")
+    assert daemon.vlc_url() == "smb://192.168.100.212/share/screenstream/stream.sdp"
