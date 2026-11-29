@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 import sscfg
 
 
@@ -22,8 +24,39 @@ def test_config_inexistente_no_es_error(tmp_path):
 def test_valida_rangos():
     cfg, errs = sscfg.validate({"mode": "nope", "port": 99999, "fps": 0, "gop": 500})
     assert cfg["mode"] == "udp"
-    assert cfg["port"] == 8008 and cfg["fps"] == 30 and cfg["gop"] == 6
+    assert cfg["port"] == 8008 and cfg["fps"] == 30 and cfg["gop"] == 15
     assert len(errs) == 4
+
+
+def test_el_gop_es_el_periodo_del_refresco_intra():
+    # version 2: gop is the period of the intra refresh (0.5 s at 30 fps), no longer
+    # the distance between keyframes. With refresh, 6 came out worse than 15 (Aliens,
+    # alternating: VLC p90 0.53/0.41 s vs 0.25/0.27 s and lost frames).
+    assert sscfg.DEFAULT_CONFIG["version"] == 2
+    assert sscfg.DEFAULT_CONFIG["gop"] == 15
+
+
+@pytest.mark.parametrize("antes, despues", [
+    ({"fps": 30, "gop": 6}, 15),      # the old Smooth -> the new Smooth
+    ({"fps": 24, "gop": 6}, 12),      # the old Balanced -> the new Balanced
+    ({"fps": 20, "gop": 10}, 10),     # Light doesn't change
+    ({"fps": 30, "gop": 4}, 4),       # a value chosen by hand is kept
+])
+def test_una_config_de_la_version_1_pasa_a_la_2(antes, despues):
+    cfg, errs = sscfg.validate(dict(antes, version=1, mode="rtp"))
+    assert errs == []
+    assert cfg["version"] == 2 and cfg["gop"] == despues
+    assert cfg["fps"] == antes["fps"] and cfg["mode"] == "rtp"
+
+
+def test_en_la_version_2_el_gop_no_se_toca():
+    cfg, errs = sscfg.validate({"version": 2, "fps": 30, "gop": 6})
+    assert errs == [] and cfg["gop"] == 6
+
+
+def test_una_version_futura_sigue_siendo_un_error():
+    cfg, errs = sscfg.validate({"version": 3})
+    assert len(errs) == 1
 
 
 def test_valida_acepta_un_target_vacio():

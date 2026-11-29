@@ -25,7 +25,7 @@ def test_una_variante_sin_claves_usa_los_valores_por_defecto():
     assert v["name"] == "base"
     assert v["ts"] == "capture" and v["mode"] == "udp" and v["rx"] == "ffmpeg"
     assert v["ps"] is None and v["nice"] == 0 and v["load"] == 0
-    assert v["fps"] == 30 and v["gop"] == 6 and v["preset"] == "ultrafast"
+    assert v["fps"] == 30 and v["gop"] == 15 and v["preset"] == "ultrafast"
 
 
 def test_una_variante_con_nombre_y_claves():

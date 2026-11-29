@@ -18,10 +18,22 @@ def _print(*args):
     return r.stdout.strip()
 
 
-def test_vlc_con_cache_corta():
+def test_vlc_en_udp_con_los_flags_medidos():
+    # measured with Aliens running (tools/glass.py --juego): 0.316 s and 5 lost with only
+    # --network-caching=100 -> 0.222 s and 0 lost with these
     linea = _print("--player", "vlc", "--mode", "udp")
-    assert "--network-caching=100" in linea
+    for flag in ("--network-caching=60", "--clock-jitter=0", "--avcodec-threads=1",
+                 "--no-drop-late-frames", "--no-avcodec-hurry-up"):
+        assert flag in linea, flag
     assert linea.endswith("udp://@:8009")
+
+
+def test_vlc_en_http_con_los_flags_medidos():
+    # over HTTP 60 ms gave spikes up to 0.43 s; 100 + jitter 0 + 1 thread: 0.201 s, 30 fps
+    linea = _print("--player", "vlc", "--mode", "http")
+    for flag in ("--network-caching=100", "--clock-jitter=0", "--avcodec-threads=1"):
+        assert flag in linea, flag
+    assert "--network-caching=60" not in linea
 
 
 def test_mpv_con_el_perfil_de_baja_latencia():

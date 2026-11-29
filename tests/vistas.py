@@ -17,7 +17,7 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOCALE_SRC = os.path.join(RAIZ, "console", "locale")
 
 STATUS = {"state": "off", "mode": "udp", "target": "192.168.100.215", "port": 8008,
-          "fps": 30, "gop": 6, "language": "auto", "console_ip": "192.168.100.212",
+          "fps": 30, "gop": 15, "language": "auto", "console_ip": "192.168.100.212",
           "bitrate_kbps": 0, "fps_measured": 0, "client": None}
 
 ESTADOS = [
@@ -30,7 +30,7 @@ ESTADOS = [
          bitrate_kbps=1200, fps_measured=24),
     dict(STATUS, mode="http", state="off"),
     dict(STATUS, mode="tcp", state="on", client=None, fps=27, gop=9),
-    dict(STATUS, language="pt-BR", fps=24, gop=6),
+    dict(STATUS, language="pt-BR", fps=24, gop=12),
     dict(STATUS, mode="rtp", state="on", bitrate_kbps=2600, fps_measured=30),
 ]
 

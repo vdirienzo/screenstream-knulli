@@ -2,6 +2,33 @@
 
 ## Sin publicar
 
+### Afinado con un juego real (Aliens en MAME, `tools/glass.py --juego`, 2026-11-29)
+
+- **`glass.py --juego`**: mide con un juego de verdad en vez de un video o una imagen. La consola
+  guarda una miniatura de 64x48 de cada frame con su hora (`tools/glass_ref.py`) y en el PC se
+  empareja el frame que muestra el reproductor; también muestrea el CPU (consola, emulador, encoder).
+  `--encoders` compara variantes del comando del daemon alternándolas, para que el contenido del
+  juego no sesgue la comparación.
+- **Sin el filtro `fps`**: retenía un frame (solo suelta uno cuando llega el siguiente). `-r` sigue
+  dando el ritmo constante. VLC: 0,241 → 0,204 s (3 rondas alternadas).
+- **Refresco intra periódico + VBV** (`-intra-refresh 1 -maxrate 6M -bufsize 300k`) en vez de un
+  cuadro clave cada 6 frames: todos los frames pesan parecido, sin la ráfaga del cuadro clave.
+  La misma latencia en VLC y ningún frame perdido en ninguna ronda (sin él, 2 y 7 en dos de
+  ellas); jitter de llegada 49 → 34 ms (mediana de 3 rondas, ruidoso). El GOP pasa a ser el período del refresco:
+  **15 por defecto** (con refresco, 6 dio picos de 0,4-0,5 s en VLC y frames perdidos).
+- **`config.json` versión 2**: una config de la versión 1 con los perfiles de antes (30/6, 24/6) pasa
+  sola a los nuevos (30/15, 24/12); un GOP elegido a mano se respeta. Perfiles: Fluido 30/15,
+  Equilibrado 24/12, Ligero 20/10 (medio segundo de refresco en todos).
+- **VLC afinado** (`tools/watch.sh`): `--clock-jitter=0` (si no, cada vez que el reloj llega tarde
+  agranda el búfer, y nunca lo achica) y `--avcodec-threads=1` (decodificaba con 6 hilos por frames,
+  que retienen frames). UDP/RTP con 60 ms y sin descartar ni apurar frames tardíos; HTTP con 100 ms.
+  UDP 0,316 → 0,222 s, HTTP 0,230 → 0,201 s y sin frames perdidos.
+- **Descartado tras medirlo**: `-muxdelay 0.05 -pcr_period 20` (VLC baja a 12 fps) y `-threads 3`
+  (no ahorra CPU).
+- Con el juego, la consola va al 260-290 % de 400: emulador ~85 %, encoder 115-135 %.
+- El daemon ya no toma una captura de pantalla a un pipe (la referencia del medidor) por otro encoder:
+  solo cuenta un ffmpeg que lee `fbdev` y emite por red.
+
 ### Latencia en la pantalla del PC (medida con `tools/glass.py`, 2026-11-29)
 
 - **`tools/glass.py`** + **`tools/glass_painter.py`**: la consola pinta su reloj como código de

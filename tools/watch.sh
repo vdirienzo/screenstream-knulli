@@ -10,8 +10,8 @@
 #          minimal probing, and it presents each frame as soon as it's decoded.
 #   ffplay -fflags nobuffer -flags low_delay -framedrop -sync ext: the same
 #          in ffmpeg, dropping late frames and following the stream's clock.
-#   vlc    --network-caching=100: VLC always keeps a buffer; 100 ms is the minimum
-#          that doesn't stutter on a 5 GHz Wi-Fi.
+#   vlc    short buffer, clock without jitter and a single decoding thread
+#          (see the measurements below, in the vlc case).
 # In RTP the players need an SDP (codec and port): it's generated here.
 # --print-sdp prints it (the bench uses it).
 set -euo pipefail
@@ -85,8 +85,19 @@ case "$PLAYER" in
         [ "$MODE" = rtp ] && CMD+=(-protocol_whitelist file,udp,rtp)
         ;;
     vlc)
+        # Measured with a real game running (tools/glass.py --juego, Aliens):
+        #   --clock-jitter=0      VLC re-anchors its clock instead of enlarging the buffer
+        #                         every time the clock arrives late (the buffer only grows)
+        #   --avcodec-threads=1   without it it decodes with 6 threads on frames, which hold frames back
+        #   UDP/RTP: 60 ms + no dropping or hurrying late frames: 0.222 s, 0 lost
+        #   HTTP: 100 ms (60 gave spikes of 0.43 s): 0.201 s, 30 fps
         # shellcheck disable=SC2206
-        CMD=($VLC --network-caching=100)
+        if [ "$MODE" = http ] || [ "$MODE" = tcp ]; then
+            CMD=($VLC --network-caching=100 --clock-jitter=0 --avcodec-threads=1)
+        else
+            CMD=($VLC --network-caching=60 --clock-jitter=0 --avcodec-threads=1
+                 --no-drop-late-frames --no-avcodec-hurry-up)
+        fi
         ;;
     *) die "unknown player: $PLAYER (mpv|ffplay|vlc)" ;;
 esac

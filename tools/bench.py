@@ -64,7 +64,7 @@ SDP_CONSOLA = "/tmp/bench.sdp"
 PROGRESO = "/tmp/bench-progress.txt"
 
 DEFAULTS = {"ts": "capture", "ps": None, "nice": 0, "load": 0, "mode": "udp",
-            "preset": "ultrafast", "fps": 30, "gop": 6, "rx": "ffmpeg"}
+            "preset": "ultrafast", "fps": 30, "gop": sscfg.DEFAULT_CONFIG["gop"], "rx": "ffmpeg"}
 RECEPTORES = ("ffmpeg", "lowlat", "paced", "vlc", "mpv")
 RELOJ_PUERTO = 8098      # UDP probe of the console's clock (the console has no firewall)
 
@@ -92,7 +92,7 @@ DEFAULT_VARIANTS = [
     "carga-nice0:rx=lowlat,load=3,nice=0", "carga-nice5:rx=lowlat,load=3,nice=-5",
     "carga-nice10:rx=lowlat,load=3,nice=-10",
     # 5. the panel's presets (smooth = rx-lowlat)
-    "equilibrada:rx=lowlat,fps=24,gop=6", "ligera:rx=lowlat,fps=20,gop=10",
+    "equilibrada:rx=lowlat,fps=24,gop=12", "ligera:rx=lowlat,fps=20,gop=10",
 ]
 
 _VALIDOS = {

@@ -40,7 +40,7 @@ def test_format_response_escapa_las_saltos():
 
 def _cfg(**kw):
     base = {"mode": "udp", "target": "10.0.0.5", "port": 8008, "fps": 30,
-            "gop": 6, "preset": "ultrafast"}
+            "gop": 15, "preset": "ultrafast"}
     base.update(kw)
     return base
 
@@ -49,7 +49,7 @@ def test_build_command_udp():
     cmd = screencastd.build_command(_cfg(), "/tmp/p.txt")
     assert cmd[:2] == ["ffmpeg", "-hide_banner"]
     assert "udp://10.0.0.5:8008?pkt_size=1316&flush_packets=1" in cmd
-    assert "-g" in cmd and cmd[cmd.index("-g") + 1] == "6"
+    assert "-g" in cmd and cmd[cmd.index("-g") + 1] == "15"
     assert "/tmp/p.txt" in cmd
 
 
@@ -76,7 +76,7 @@ def test_build_command_no_usa_el_filtro_realtime():
     cmd = screencastd.build_command(_cfg(), "/tmp/p.txt")
     filtro = cmd[cmd.index("-vf") + 1]
     assert "realtime" not in filtro
-    assert "fps=30" in filtro
+    assert cmd[cmd.index("-r") + 1] == "30"
 
 
 def test_build_command_es_una_lista_de_argumentos():
@@ -129,7 +129,36 @@ def test_las_marcas_de_tiempo_son_las_de_captura():
     assert cmd[cmd.index("-use_wallclock_as_timestamps") + 1] == "1"
     assert _antes_de_la_entrada(cmd, "-fflags")
     assert _antes_de_la_entrada(cmd, "-use_wallclock_as_timestamps")
-    assert cmd[cmd.index("-vf") + 1] == "fps=30,format=yuv420p"
+    assert cmd[cmd.index("-vf") + 1] == "format=yuv420p"
+
+
+@pytest.mark.parametrize("mode", ["udp", "http", "tcp", "rtp"])
+def test_refresco_intra_en_vez_de_keyframes(mode):
+    # periodic intra refresh: a column of intra blocks sweeps the picture every gop
+    # frames, instead of a keyframe (5-10x the size of a frame) every gop frames. Each
+    # frame weighs about the same: no burst that the Wi-Fi and the player have to
+    # absorb. Measured with Aliens, alternating: the same latency in VLC and no lost
+    # frames in any round.
+    cmd = screencastd.build_command(_cfg(mode=mode, gop=15), "/tmp/p.txt", sdp_path="/tmp/s.sdp")
+    assert cmd[cmd.index("-intra-refresh") + 1] == "1"
+    assert cmd[cmd.index("-g") + 1] == "15"
+
+
+def test_vbv_de_un_frame_y_medio():
+    # VBV: no frame can be much bigger than the average (bufsize ~1.5 frames at 6 Mbit/s,
+    # 30 fps). Without it a scene change goes out as one burst and arrives late.
+    cmd = screencastd.build_command(_cfg(), "/tmp/p.txt")
+    assert cmd[cmd.index("-maxrate") + 1] == "6M"
+    assert cmd[cmd.index("-bufsize") + 1] == "300k"
+
+
+def test_sin_filtro_fps_que_retiene_un_frame():
+    # the fps filter only lets a frame out when the next one arrives (to decide whether
+    # to drop it): one frame of delay. -r keeps the constant rate without holding it back.
+    # Measured with Aliens running, alternating 3 rounds: VLC 0.241 -> 0.204 s.
+    cmd = screencastd.build_command(_cfg(), "/tmp/p.txt")
+    assert "fps=" not in cmd[cmd.index("-vf") + 1]
+    assert cmd[cmd.index("-r") + 1] == "30"
 
 
 def test_mpegts_marca_la_discontinuidad_inicial():

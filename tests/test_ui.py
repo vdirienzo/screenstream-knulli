@@ -54,7 +54,7 @@ def app(monkeypatch, tmp_path):
     monkeypatch.setattr(ui.i18n, "SYSTEM_CONF", (str(tmp_path / "no.conf"),))
     a = ui.App()
     a.cliente = FakeCliente({"state": "off", "mode": "udp", "target": "192.168.100.215",
-                             "port": 8008, "fps": 30, "gop": 6, "language": "auto",
+                             "port": 8008, "fps": 30, "gop": 15, "language": "auto",
                              "console_ip": "192.168.100.212"})
     a.refrescar()
     return a
@@ -87,7 +87,7 @@ def test_b_en_el_inicio_sale(app):
 def test_la_calidad_se_guarda_en_un_solo_pedido(app):
     _pulsar(app, "start", "down", "down", "a", "down", "a")
     sets = [p for p in app.cliente.pedidos if p["cmd"] == "set"]
-    assert sets == [{"cmd": "set", "values": {"fps": 24, "gop": 6}}]
+    assert sets == [{"cmd": "set", "values": {"fps": 24, "gop": 12}}]
     assert app.vista()["message"]["text"] == "Saved"
 
 

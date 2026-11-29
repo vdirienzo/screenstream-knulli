@@ -17,12 +17,15 @@ import json
 import os
 
 DEFAULT_CONFIG = {
-    "version": 1,
+    # 2: gop is the period of the intra refresh, no longer the distance between
+    # keyframes (see screencastd.build_command). A version-1 file is migrated.
+    "version": 2,
     "mode": "udp",
     "target": "",
     "port": 8008,
     "fps": 30,
-    "gop": 6,
+    # half a second at 30 fps: with intra refresh, 15 beat 6 (Aliens, alternating)
+    "gop": 15,
     "preset": "ultrafast",
     "swap_ab": False,
     # idioma del panel: "auto" sigue al de la consola (knulli.conf)
@@ -63,6 +66,21 @@ def _is_ipv4(text):
     return True
 
 
+# version 1 -> 2: the presets of the panel had a keyframe every 6 frames; with
+# intra refresh the same presets refresh the whole picture every half second.
+# A gop chosen by hand is kept.
+_GOP_V1_A_V2 = {(30, 6): 15, (24, 6): 12}
+
+
+def _de_la_version_1(cfg):
+    cfg = dict(cfg)
+    nuevo = _GOP_V1_A_V2.get((cfg.get("fps", 30), cfg.get("gop", 6)))
+    if nuevo is not None:
+        cfg["gop"] = nuevo
+    cfg["version"] = DEFAULT_CONFIG["version"]
+    return cfg
+
+
 def validate(cfg):
     """Devuelve (config saneada, lista de errores)."""
     out = dict(DEFAULT_CONFIG)
@@ -71,7 +89,9 @@ def validate(cfg):
     if not isinstance(cfg, dict):
         return out, ["la configuracion no es un objeto JSON"]
 
-    if "version" in cfg and cfg["version"] != DEFAULT_CONFIG["version"]:
+    if cfg.get("version") == 1:
+        cfg = _de_la_version_1(cfg)
+    elif "version" in cfg and cfg["version"] != DEFAULT_CONFIG["version"]:
         errors.append("version desconocida: %r" % (cfg["version"],))
     out["version"] = DEFAULT_CONFIG["version"]
 
