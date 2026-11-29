@@ -158,3 +158,29 @@ def test_build_command_rtp():
     assert cmd[cmd.index("-sdp_file") + 1] == "/tmp/s.sdp"
     assert cmd[-1] == "rtp://10.0.0.5:8008?pkt_size=1200"
     assert "-mpegts_flags" not in cmd
+
+
+# --- the MPEG-TS clock has to go ahead of the frames ---------------------------------
+# With -muxdelay 0 the PCR goes out at the same instant as each frame's DTS: the decoder
+# has no margin (it violates T-STD) and VLC, which syncs to the PCR, takes everything as
+# late. Measured (tools/glass.py, VLC --network-caching=100, UDP): with 0 and 0.1 VLC
+# freezes the picture (latency growing 1 s per second); with 0.2, stable at 0.37 s.
+# mpv/ffplay in low latency don't change (0.17-0.18 s).
+
+
+def test_udp_adelanta_el_reloj_200_ms():
+    cmd = screencastd.build_command(_cfg(mode="udp"), "/tmp/p.txt")
+    assert cmd[cmd.index("-muxdelay") + 1] == "0.2"
+
+
+def test_http_no_lo_necesita():
+    # measured: over HTTP VLC --network-caching=100 is stable with 0 (0.324 s) and
+    # 0.2 only adds delay (0.546 s)
+    cmd = screencastd.build_command(_cfg(mode="http"), "/tmp/p.txt")
+    assert cmd[cmd.index("-muxdelay") + 1] == "0"
+
+
+def test_sin_mpegts_no_hay_retraso_de_mux():
+    for mode in ("tcp", "rtp"):
+        cmd = screencastd.build_command(_cfg(mode=mode), "/tmp/p.txt", sdp_path="/tmp/s.sdp")
+        assert cmd[cmd.index("-muxdelay") + 1] == "0", mode
