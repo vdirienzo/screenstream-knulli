@@ -19,7 +19,7 @@ NAME = "ScreenStream"
 IMAGE = "./images/ScreenStream-image.png"
 THUMB = "./images/ScreenStream-thumb.png"
 
-DESC = """Envia la pantalla de la consola a tu TV o monitor por WiFi, en tiempo real (latencia ~0,9 s). Solo imagen: el audio sigue sonando en la consola. Un solo reproductor a la vez.
+DESC = """Envia la pantalla de la consola a tu TV o monitor por WiFi, en tiempo real (~0,15 s con mpv). Solo imagen: el audio sigue sonando en la consola. Un solo reproductor a la vez.
 
 COMO SE USA
 1. START > Ports > ScreenStream. Se abre el panel de control.

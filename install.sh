@@ -9,7 +9,7 @@
 #   SCREENSTREAM_HOST   IP de la consola           (por defecto 192.168.100.212)
 #   SCREENSTREAM_USER   usuario SSH                (por defecto root)
 #   SCREENSTREAM_PASS   contrasena; si no, se usa autenticacion por clave
-#   SCREENSTREAM_MODE   udp | http | tcp           (por defecto udp)
+#   SCREENSTREAM_MODE   udp | http | tcp | rtp     (por defecto udp)
 #   SCREENSTREAM_PORT   puerto                     (por defecto 8008)
 #   SCREENSTREAM_TARGET IP de destino en udp       (por defecto: se anuncia)
 #   SCREENSTREAM_NO_START  no arrancar el daemon al terminar
@@ -149,14 +149,23 @@ IP="$(ssh_do "ip -4 -o addr show scope global | awk '{print \$4}' | cut -d/ -f1 
 printf '\n'
 say "instalado. En la consola:  START > Ports > ScreenStream"
 printf '\n'
-printf '  En la TV (VLC):\n'
-if [ "$MODE" = "udp" ]; then
-    printf '    vlc --network-caching=100 udp://@:%s\n' "$PORT"
-    printf '  (si el UDP no llega: la TV debe estar en la misma red que la consola,\n'
-    printf '   y desde un PC de esa red ejecuta:  echo x | nc -u -w1 %s 8007)\n' "$IP"
-else
-    printf '    vlc --network-caching=100 http://%s:%s/stream.ts\n' "$IP" "$PORT"
-fi
+# la URL real es la del daemon: un config.json existente puede estar en otro modo
+URL_REAL="$(ssh_run '
+python3 - <<PY 2>/dev/null
+import json, socket
+s = socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect("/var/run/screenstream.sock")
+s.sendall(b"{\"cmd\": \"url\"}\n")
+print(json.loads(s.recv(4096).decode().splitlines()[0])["url"])
+PY' | tail -1)"
+case "$URL_REAL" in udp://*|http://*|tcp://*|smb://*) ;; *) URL_REAL="udp://@:$PORT" ;; esac
+printf '  En la TV o el PC, abre:\n'
+printf '    %s\n' "$URL_REAL"
+printf '  Con la menor latencia, desde un PC con este repo:\n'
+printf '    tools/watch.sh --host %s --mode <udp|http|tcp|rtp> --port <port>\n' "$IP"
+case "$URL_REAL" in udp://*|smb://*)
+    printf '  (en UDP/RTP el PC tiene que estar en la misma red y su firewall dejar entrar el puerto;\n'
+    printf '   para anunciarte, desde ese PC:  echo x | nc -u -w1 %s 8007)\n' "$IP" ;;
+esac
 printf '\n'
 printf '  La consola te muestra la URL exacta en pantalla y en:\n'
 printf '    smb://%s/share/screenstream/url.txt\n' "$IP"

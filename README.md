@@ -1,384 +1,432 @@
-# ScreenStream para KNULLI
+# ScreenStream for KNULLI
 
-Envía la pantalla de tu consola KNULLI a una TV, un monitor o un PC **por WiFi**, en tiempo real.
+**English** · [Español](README.es.md)
 
-![El panel de ScreenStream en la consola](docs/console-ui.png)
+Send your KNULLI handheld's screen to a TV, a monitor or a PC **over Wi-Fi**, in real time.
 
-En la consola solo hay un puerto HDMI, así que el cable es una opción — pero si la consola está
-en una repisa y la TV en el sofá, esto te salva. La latencia baja de **~0,9 s** en UDP.
+![The Home screen on the console: streaming over RTP, with the address to open on the TV or PC](docs/console-ui.png)
+
+![The Settings screen: Connection, Destination, Quality, Language and Advanced](docs/console-settings.png)
+
+*Top: Home while streaming over RTP. Bottom: Settings.*
+
+The handheld's only video output is HDMI, so a cable is always an option — but if the console sits
+on a shelf and the TV is across the room, this does the job without one. From the console's screen
+to the picture on a PC it takes **~0.14 s** over UDP with mpv and **~0.12 s** over RTP, measured
+on a static screen (see [Performance](#performance-what-was-measured-and-what-was-chosen)).
 
 ---
 
-## La interfaz
+## The interface
 
-`START → Ports → ScreenStream` abre un panel a pantalla completa en la propia consola. Se maneja
-como cualquier menú de consola: **nada cambia hasta que confirmas con A**, y **B** siempre vuelve
-atrás sin tocar nada.
+`START → Ports → ScreenStream` opens a full-screen panel on the handheld itself. It works like any
+console menu: **nothing changes until you confirm with A**, and **B** always backs out without
+changing anything.
 
-**Inicio:** el estado (transmitiendo / detenido / error), a dónde se envía, el bitrate y los fps
-reales, y **la URL exacta que hay que abrir en VLC**. Debajo: *Iniciar/Detener transmisión* (A la
-enciende o la apaga, como siempre), *Configuración*, *Cómo verlo* y *Salir*.
+**Home:** the state (Streaming / Stopped / Error), where it is sending to (or which device is
+connected), the actual bitrate and fps, and **the exact address to open on the TV or PC** (with
+RTP, the path to `stream.sdp` in the console's shared folder). Below it: *Start/Stop streaming*
+(A toggles it), *Settings*, *How to watch* and *Exit*.
 
-**Configuración** (START desde el inicio o desde cualquier menú):
+**Settings** (START from Home; START again goes back to Home):
 
-| Opción | Qué es |
+| Option | What it is |
 |---|---|
-| **Conexión** | *Enviar a un dispositivo (UDP)*, el de menor retraso; *Abrir desde la TV (HTTP)*, funciona con cualquier reproductor; o TCP |
-| **Destino** | la TV o PC que recibe la imagen: los equipos que se anunciaron en la red, o la IP escrita a mano |
-| **Calidad** | *Fluida* (30 fps), *Equilibrada* (24 fps, deja más CPU al juego) o *Liviana* (20 fps, para un Wi-Fi lento) |
-| **Idioma** | automático (el de KNULLI) o English, Español (Latinoamérica), Português (Brasil), Français |
-| **Avanzado** | puerto (cifra a cifra), fps, cuadros clave (GOP) y *Restablecer valores recomendados* |
+| **Connection** | *Send to a device (UDP)*, the lowest delay; *Open from the TV (HTTP)*, works with any player; *TCP (advanced)*; or *RTP + SDP (advanced)*, the lowest delay with mpv or ffplay (see [the modes](#what-it-does)) |
+| **Destination** | UDP and RTP only: the TV or PC that receives the picture; a device that announced itself on the network, or an IP typed in with the D-pad |
+| **Quality** | *Smooth* (30 fps), *Balanced* (24 fps, leaves more CPU for the game) or *Light* (20 fps, for slow Wi-Fi or a demanding game) |
+| **Language** | automatic (KNULLI's) or English, Español (Latinoamérica), Português (Brasil), Français |
+| **Advanced** | port (digit by digit), frames per second, keyframes (GOP) and *Restore recommended settings* (port 8008, 30 fps, a keyframe every 6 frames) |
 
-| Botón | |
+| Button | |
 |---|---|
-| **A** | elegir / confirmar |
-| **B** | volver (en el inicio: salir a EmulationStation; **el stream sigue emitiendo**) |
-| **START** | abrir / cerrar la configuración |
-| **SELECT** | cómo verlo en la TV |
-| **Y** | diagnóstico (frames, dup/drop, reinicios, uptime, último botón) |
-| **↑ ↓** | moverse por la lista / cambiar la cifra en los editores |
-| **← →** | elegir la cifra en los editores de IP y puerto |
-| **L1 / R1** | ±10 en los editores |
+| **A** | select / confirm |
+| **B** | back without changing anything (on Home: exit to EmulationStation; **the stream keeps running**) |
+| **START** | open Settings (from Home) / go back to Home (from a menu) |
+| **SELECT** (or **FN**) | how to watch it on the TV |
+| **Y** | diagnostics (frames, dup/drop, encoder restarts, uptime, gamepads, last button) |
+| **↑ ↓** | move through the list; in the editors, change the digit (port) or the number (IP) |
+| **← →** | in the editors, pick the digit (port) or the number (IP) |
+| **L1 / R1** (or **L2 / R2**) | −10 / +10 in the editors |
 
-### Idiomas
+### Languages
 
-El panel está en **inglés** (por defecto), **español latinoamericano**, **portugués de Brasil** y
-**francés**. Sigue el idioma de KNULLI (`system.language` en `/userdata/system/knulli.conf`) y se
-puede forzar desde *Configuración → Idioma*. Las traducciones son catálogos **gettext**
-(`console/locale/*.po`), editables con Poedit o Weblate; `tools/i18n-update.sh` regenera la
-plantilla tras cambiar textos y `python3 tools/preview.py <dir>` dibuja las pantallas de cada idioma
-en PNG sin necesidad de la consola.
-
----
-
-## Qué es lo que hay debajo
-
-- **`screencastd.py`** — el daemon. Es dueño del encoder (lo arranca, lo vigila, lo relanza con
-  backoff si muere) y expone un **socket Unix de control** con protocolo JSON. Sobrevive a que la
-  interfaz se cierre: puedes salir a EmulationStation, jugar, y la TV sigue mostrando la consola.
-- **`ui.py`** — la app pygame. Es un cliente del socket: pide el estado, manda los cambios y
-  dibuja. Redibuja solo cuando algo cambia (escribir 1,2 MB por frame en `fb0` son 37 MB/s y el
-  encoder ya ocupa un núcleo).
-- **`layout.py` / `inputmap.py`** — lógica pura, sin pygame, para poder testearla en un PC normal.
-
-**El daemon no está en el camino de los datos.** ffmpeg escribe directo al transporte: si el
-daemon reenviara el MPEG-TS, el pipe de 64 KB añadiría ~170 ms de búfer y habría que reensamblar
-paquetes TS (riesgo de corrupción). Las métricas salen del `-progress` del propio ffmpeg.
+The panel is in **English** (default), **Latin American Spanish**, **Brazilian Portuguese** and
+**French**. It follows KNULLI's language (`system.language` in `/userdata/system/knulli.conf`) and
+can be forced in *Settings → Language*. Translations are **gettext** catalogs
+(`console/locale/*.po`), editable with Poedit or Weblate; `tools/i18n-update.sh` regenerates the
+template after changing texts, and `python3 tools/preview.py <dir>` renders the main screens in
+every language to PNG, without the console.
 
 ---
 
-## Qué hace
+## Under the hood
 
-- Captura el framebuffer de la consola (`/dev/fb0`) y lo codifica a **H.264** con x264.
-- Lo envía por la red de tres formas: **UDP** (unicast), **HTTP** o **TCP**.
-- **START → Ports → ScreenStream** abre el panel de control: se enciende y se apaga desde ahí, y
-  se cambian modo, destino, puerto, FPS y GOP.
-- La consola te muestra la **URL exacta** que tienes que abrir (también en
-  `smb://<IP>/share/screenstream/url.txt`).
+- **`screencastd.py`** — the daemon. It owns the encoder (starts it, watches it, restarts it with
+  backoff if it dies) and exposes a **Unix control socket** with a JSON protocol. It outlives the
+  interface: you can go back to EmulationStation, play a game, and the TV keeps showing the console.
+- **`ui.py`** — the pygame app. It is a socket client: it asks for the state, sends the changes
+  and draws. It only repaints when something changes (writing 1.2 MB per frame to `fb0` is 37 MB/s
+  and the encoder already takes a core).
+- **`menu.py` / `layout.py` / `inputmap.py` / `uiactions.py`** — pure logic, no pygame, so it can
+  be tested on an ordinary PC.
 
-Es **solo imagen**: el audio sigue sonando en la consola. No hay mando a distancia ni
-interacción con lo que ves en la TV.
-
----
-
-## Requisitos
-
-- Consola con **KNULLI** y SoC **Allwinner H700** (RG35XX H, RG35XX SP, RG35XX Plus, RG40XX H,
-  RG40XX V). El script es genérico: solo necesita `ffmpeg` y `/dev/fb0`.
-- La TV (o el PC) en la **misma red WiFi** que la consola.
-- `ffmpeg` con libx264 (viene en KNULLI).
+**The daemon is not in the data path.** ffmpeg writes straight to the transport: if the daemon
+forwarded the MPEG-TS, the 64 KB pipe would add ~170 ms of buffering and the TS packets would
+have to be reassembled (risk of corruption). The metrics come from ffmpeg's own `-progress`.
 
 ---
 
-## Instalación
+## What it does
+
+- Captures the console framebuffer (`/dev/fb0`) and encodes it to **H.264** with x264.
+- Sends it over the network in one of four ways (*Settings → Connection*; the default port is
+  8008):
+
+| Connection | What travels | Who starts it | Destination | What to open on the TV or PC |
+|---|---|---|---|---|
+| *Send to a device (UDP)* | MPEG-TS over UDP (unicast) | the console sends | required | `udp://@:8008` |
+| *Open from the TV (HTTP)* | MPEG-TS over HTTP | the TV or PC connects | not needed | `http://<console-IP>:8008/stream.ts` |
+| *TCP (advanced)* | raw H.264 over TCP | the TV or PC connects | not needed | `tcp://<console-IP>:8008` |
+| *RTP + SDP (advanced)* | raw H.264 over RTP | the console sends | required | `stream.sdp`, from `smb://<console-IP>/share/screenstream/stream.sdp`, or `tools/watch.sh --mode rtp` on a PC |
+
+- **START → Ports → ScreenStream** opens the control panel: you start and stop the stream from
+  there, change the connection, destination, quality and language, and, under *Advanced*, the
+  port, fps and GOP.
+- The console shows the **exact address** to open (also in
+  `smb://<console-IP>/share/screenstream/url.txt`).
+- With UDP and RTP, a PC on the network can announce itself (UDP port 8007) and the console starts
+  sending the stream to it.
+
+It is **video only**: audio keeps playing on the handheld. There is no remote control and no
+interaction with what you see on the TV.
+
+---
+
+## Requirements
+
+- A console running **KNULLI** with an **Allwinner H700** SoC (RG35XX H, RG35XX SP, RG35XX Plus,
+  RG40XX H, RG40XX V). Nothing in it is H700-specific: it needs `ffmpeg` with libx264, `python3`
+  with pygame, and `/dev/fb0`. The installer checks that pygame and ffmpeg are on the console.
+- The TV (or PC) on the **same Wi-Fi network** as the console.
+- To install: a PC with `bash`, `ssh`, `scp`, `setsid` and `python3`, and SSH access to the
+  console.
+
+---
+
+## Install
 
 ```bash
 git clone https://github.com/vdirienzo/screenstream-knulli.git
 cd screenstream-knulli
-./install.sh
+SCREENSTREAM_PASS=linux ./install.sh
 ```
 
-Por defecto conecta con `root@192.168.100.212`. Para otra consola:
+It connects to `root@192.168.100.212` by default. For another console:
 
 ```bash
 SCREENSTREAM_HOST=192.168.1.50 SCREENSTREAM_PASS=linux ./install.sh
 ```
 
-| Variable | Por defecto | Para qué |
+| Variable | Default | Purpose |
 |---|---|---|
-| `SCREENSTREAM_HOST` | `192.168.100.212` | IP de la consola |
-| `SCREENSTREAM_USER` | `root` | usuario SSH |
-| `SCREENSTREAM_PASS` | (vacío) | contraseña; si no, se usa clave SSH |
-| `SCREENSTREAM_MODE` | `udp` | `udp`, `http` o `tcp` |
-| `SCREENSTREAM_PORT` | `8008` | puerto del stream |
+| `SCREENSTREAM_HOST` | `192.168.100.212` | console IP |
+| `SCREENSTREAM_USER` | `root` | SSH user |
+| `SCREENSTREAM_PASS` | (empty) | SSH password; required in practice: the scripts only log in with a password (`PubkeyAuthentication=no`), not with a key |
+| `SCREENSTREAM_MODE` | `udp` | initial connection: `udp`, `http`, `tcp` or `rtp` |
+| `SCREENSTREAM_PORT` | `8008` | stream port |
+| `SCREENSTREAM_TARGET` | (empty) | initial UDP/RTP destination; if empty, the first device that announces itself |
+| `SCREENSTREAM_NO_START` | `0` | `1`: do not start the daemon at the end |
 
-Para desinstalar: `./uninstall.sh`.
+`SCREENSTREAM_MODE`, `SCREENSTREAM_PORT` and `SCREENSTREAM_TARGET` only apply to the first install:
+if the console already has a `config.json`, it is kept as it is. After that, change them from the
+panel.
+
+Uninstall with `./uninstall.sh` (same `SCREENSTREAM_HOST`, `SCREENSTREAM_USER` and
+`SCREENSTREAM_PASS`). It removes everything it installed, `config.json` included; the Ports entry
+stays in `/userdata/roms/ports/gamelist.xml` until you remove it by hand.
 
 ---
 
-## Uso
+## Usage
 
-### 1. En la consola
+### 1. On the console
 
-**START → Ports → ScreenStream** abre el panel de control. Ahí:
+**START → Ports → ScreenStream** opens the control panel. There:
 
-- **A** enciende o apaga el stream.
-- **B** vuelve a EmulationStation. **El stream sigue emitiendo** (el daemon vive aparte).
-- El panel te dice el estado real, el bitrate, los fps y **la URL que hay que abrir en la TV**.
+- **A** on *Start streaming* starts the stream (and on *Stop streaming*, stops it).
+- **B** goes back to EmulationStation. **The stream keeps running** (the daemon lives on its own).
+- The panel shows the real state, the bitrate, the fps and **the address the TV has to open**;
+  **SELECT** shows the steps for the chosen connection.
 
-Los detalles de la interfaz están en [La interfaz](#la-interfaz).
+See [The interface](#the-interface) for the details.
 
-### 2. En la TV o el PC
+### 2. On the TV or the PC
 
-En un PC lo más rápido es `tools/watch.sh`, que abre el reproductor con sus flags de baja latencia
-(el primero que encuentre: mpv, ffplay, VLC):
+On a PC the quickest way is `tools/watch.sh`, which opens the player with its low-latency flags
+(the first one it finds: mpv, ffplay, VLC). It takes `--mode udp|http|tcp|rtp`, `--host`, `--port`,
+`--player` and `--print`:
 
 ```bash
-tools/watch.sh --mode udp --port 8008                      # mpv, ~0,14 s
-tools/watch.sh --player ffplay --mode udp --port 8008      # ~0,19 s
-tools/watch.sh --mode rtp --host 192.168.100.212           # RTP + SDP, ~0,12 s (lo más rápido)
-tools/watch.sh --player vlc --mode http --print            # solo imprime el comando
+tools/watch.sh --mode udp --port 8008                      # mpv, ~0.14 s
+tools/watch.sh --player ffplay --mode udp --port 8008      # ~0.19 s
+tools/watch.sh --mode rtp --host 192.168.100.212           # RTP + SDP, ~0.12 s (fastest)
+tools/watch.sh --player vlc --mode http --print            # only prints the command
 ```
 
-A mano (latencias medidas con el banco, de la pantalla de la consola al frame en el PC, con la
-pantalla de prueba estática; * medido con ffmpeg y los mismos flags, sin la ventana de ffplay):
+By hand (latencies measured with the bench, from the console screen to the frame on the PC, on the
+static test screen; * measured with ffmpeg and the same flags, without ffplay's window):
 
-| Reproductor | Comando | Latencia |
+| Player | Command | Latency |
 |---|---|---|
-| **mpv** (RTP) | `mpv --profile=low-latency --untimed '--demuxer-lavf-o-add=protocol_whitelist=[file,udp,rtp]' stream.sdp` | **0,12 s** |
-| **mpv** (UDP) | `mpv --profile=low-latency --untimed udp://@:8008` | 0,14 s |
-| **ffplay** (UDP) | `ffplay -fflags nobuffer -flags low_delay -framedrop -sync ext udp://@:8008` | ~0,19 s * |
-| **VLC** | `vlc --network-caching=100 udp://@:8008` (o `http://192.168.100.212:8008/stream.ts`) | no medida (ver abajo) |
-| **Kodi** | Fuentes → Red → Añadir URL → `http://192.168.100.212:8008/stream.ts` | — |
-| **Android TV / Fire TV** | VLC o MX Player → abrir la URL | — |
+| **mpv** (RTP) | `mpv --profile=low-latency --untimed '--demuxer-lavf-o-add=protocol_whitelist=[file,udp,rtp]' stream.sdp` | **0.12 s** |
+| **mpv** (UDP) | `mpv --profile=low-latency --untimed udp://@:8008` | 0.14 s |
+| **ffplay** (UDP) | `ffplay -fflags nobuffer -flags low_delay -framedrop -sync ext udp://@:8008` | ~0.19 s * |
+| **VLC** | `vlc --network-caching=100 udp://@:8008` (or `http://192.168.100.212:8008/stream.ts`) | not measured (see below) |
+| **Kodi** | Sources → Network → Add URL → `http://192.168.100.212:8008/stream.ts` | — |
+| **Android TV / Fire TV** | VLC or MX Player → open the URL | — |
 
-En RTP el reproductor necesita el `stream.sdp`: la consola lo deja en
-`smb://<IP-consola>/share/screenstream/stream.sdp`, y `watch.sh` genera uno equivalente.
+With RTP the player needs `stream.sdp` (the codec and the port): the console leaves it at
+`smb://<console-IP>/share/screenstream/stream.sdp`, and `watch.sh --mode rtp` generates an
+equivalent one on the PC, so there is no need to copy it.
 
-Los flags de VLC **importan**: sin ellos, el reproductor mete un segundo de búfer y parece lento.
+VLC's flags **matter**: without them the player adds a second of buffering and feels slow.
 
 ```bash
---network-caching=100      # búfer de red (VLC por defecto: 1000 ms)
---clock-synchro=0          # la sincronización de reloj da tirones en streams en vivo
---avcodec-threads=1        # el frame threading retiene 2 x n_threads frames de retraso
+--network-caching=100      # network buffer (VLC default: 1000 ms)
+--clock-synchro=0          # clock sync causes stutter on live streams
+--avcodec-threads=1        # frame threading holds back 2 x n_threads frames
 --drop-late-frames --skip-frames
 ```
 
-### 3. El modo UDP necesita una IP concreta
+### 3. UDP and RTP need a specific IP
 
-La consola solo puede enviar UDP **a una IP**: ffmpeg no puede hacer *broadcast* (no activa
-`SO_BROADCAST`) y el *multicast* no suele pasar el IGMP snooping del router.
+With UDP and RTP the console can only send **to one IP**: ffmpeg cannot do *broadcast* (it never
+enables `SO_BROADCAST`) and *multicast* rarely survives the router's IGMP snooping.
 
-Por eso hay auto-descubrimiento: desde cualquier PC de la misma red, anúnciate y la consola te
-manda el stream sola.
+Hence the auto-discovery: from any PC on the same network, announce yourself and the console
+switches the destination to you and (re)starts the stream.
 
 ```bash
-./tools/announce.sh                  # o:  echo x | nc -u -w1 192.168.100.212 8007
+./tools/announce.sh                  # or:  echo x | nc -u -w1 192.168.100.212 8007
 ```
 
-Averigua la IP de tu TV en el router y anúnciate desde un PC de la misma red.
+A TV cannot announce itself: look up its IP in the router and enter it in *Settings → Destination
+→ Enter IP manually…*.
 
-**Alternativa**: usa el modo **HTTP** (`echo http > /userdata/screenstream/modo`), que funciona
-desde cualquier IP sin discover, a cambio de ~0,5 s más de latencia.
+**Alternative**: use the **HTTP** connection (*Settings → Connection → Open from the TV (HTTP)*),
+which works from any IP without announcing and, with the same receiver, has almost the same
+latency as UDP (see [System tuning](#system-tuning)).
 
 ---
 
-## Rendimiento: qué se midió y qué se eligió
+## Performance: what was measured and what was chosen
 
-Todo lo de esta sección sale del banco de latencia (`tools/bench.py`, sesión del 2026-11-29,
-RG40XX-H con KNULLI, Wi-Fi de 5 GHz, 3 rondas por variante, reloj consola/PC medido por UDP con
-±1,5 ms): un marcador de color puro en el framebuffer y su llegada al receptor, sin depender de los
-timestamps del contenedor. Los datos crudos están en `docs/bench-2026-11-29.json`.
+Everything in this section comes from the latency bench (`tools/bench.py`, 2026-11-29 session,
+RG40XX-H on KNULLI, 5 GHz Wi-Fi, 3 rounds per variant, console/PC clock offset measured over UDP to
+±1.5 ms): a pure color marker in the framebuffer and its arrival at the receiver, independent of
+the container's timestamps. Raw data: `docs/bench-2026-11-29.json`.
 
-**Límite del banco:** la pantalla de prueba es negra y roja, sin movimiento, así que el stream va a
-~0,1 Mbps. Las latencias y la CPU son el **mejor caso**: un juego con movimiento sube el bitrate
-(2,5-3 Mbps medidos con EmulationStation) y la CPU del encoder.
+**Bench limitation:** the test screen is black and red with no motion, so the stream runs at
+~0.1 Mbps. Latencies and CPU are the **best case**: a game with motion raises the bitrate
+(2.5-3 Mbps measured on EmulationStation) and the encoder's CPU.
 
-### El hardware real
+### The real hardware
 
-- **Allwinner H700 (familia H616): 4× Cortex-A53 a 1,512 GHz**, 973 MB de RAM, GPU Mali-G31,
-  governor `schedutil`. *(No es un A55/G52: eso es otro SoC.)*
-- **No hay encoder de vídeo por hardware usable**: ffmpeg 7.1.1 lista `h264_v4l2m2m`, pero no
-  hay `/dev/video*` (solo `v4l-subdev*`); el motor Cedar (`/dev/cedar_dev`) requiere la libcedarc
-  propietaria de Allwinner. Se codifica con **libx264 por software**: ~1,3 núcleos a 30 fps.
-- **Wi-Fi RTL8821CS** (SDIO), 5 GHz, PHY 434 Mbit/s. TCP consola → PC: 10-16 Mbps con el ahorro de
-  energía (lo que deja KNULLI), 27-28 Mbps sin él.
+- **Allwinner H700 (H616 family): 4× Cortex-A53 at 1.512 GHz**, 973 MB RAM, Mali-G31 GPU,
+  `schedutil` governor. *(It is not an A55/G52: that is a different SoC.)*
+- **No usable hardware video encoder**: ffmpeg 7.1.1 lists `h264_v4l2m2m`, but there is no
+  `/dev/video*` (only `v4l-subdev*`); the Cedar engine (`/dev/cedar_dev`) needs Allwinner's
+  proprietary libcedarc. Encoding is **software libx264**: ~1.3 cores at 30 fps.
+- **RTL8821CS Wi-Fi** (SDIO), 5 GHz, 434 Mbit/s PHY. TCP console → PC: 10-16 Mbps with power
+  saving on (KNULLI's default), 27-28 Mbps without it.
 
-### Arquitectura
+### Architecture
 
-ffmpeg hace todo el trabajo pesado (captura de `fbdev`, x264 `ultrafast` + `zerolatency`, sin
-B-frames, GOP corto, y el transporte); Python solo lo vigila y habla con el panel. Un encoder en
-Python puro no llega a 30 fps en un A53, y GStreamer no viene en KNULLI: ffmpeg es lo único
-disponible que va en tiempo real. El daemon no está en el camino de los datos: ffmpeg escribe
-directo al transporte (UDP, HTTP, TCP o RTP).
+ffmpeg does all the heavy lifting (`fbdev` capture, x264 `ultrafast` + `zerolatency`, no
+B-frames, short GOP, and the transport); Python only supervises it and talks to the panel. A pure
+Python encoder cannot reach 30 fps on an A53 and GStreamer is not part of KNULLI: ffmpeg is the only
+thing available that runs in real time. The daemon is not in the data path: ffmpeg writes straight
+to the transport (UDP, HTTP, TCP or RTP).
 
-### Latencia por receptor y transporte
+### Latency by receiver and transport
 
-| Variante | Latencia (mediana, min-max) |
+| Variant | Latency (median, min-max) |
 |---|---|
-| **RTP + mpv** | **0,116 s** (0,116-0,118) |
-| UDP (MPEG-TS) + mpv | 0,143 s (0,139-0,153) |
-| RTP + ffmpeg con los flags de ffplay | 0,157 s (0,147-0,171) |
-| UDP + ffmpeg con los flags de ffplay | 0,194 s (0,183-0,198) |
-| UDP + ffmpeg sin flags (el receptor del banco antiguo) | 0,716 s (0,704-0,790) |
+| **RTP + mpv** | **0.116 s** (0.116-0.118) |
+| UDP (MPEG-TS) + mpv | 0.143 s (0.139-0.153) |
+| RTP + ffmpeg with ffplay's flags | 0.157 s (0.147-0.171) |
+| UDP + ffmpeg with ffplay's flags | 0.194 s (0.183-0.198) |
+| UDP + plain ffmpeg (the old bench's receiver) | 0.716 s (0.704-0.790) |
 
-- **El receptor es la mayor parte de la latencia**: el mismo stream tarda 0,72 s con ffmpeg sin
-  flags y 0,14 s con mpv. Los "0,85 s" que medía el banco antiguo eran sobre todo su receptor.
-- **RTP ahorra ~30-40 ms** frente a MPEG-TS (no hay PCR ni búfer del demuxer).
-- mpv se midió con `--untimed` (cada frame en cuanto se decodifica) y "ffmpeg con los flags de
-  ffplay" es ffmpeg con `-fflags nobuffer -flags low_delay` volcando vídeo crudo: es la tubería de
-  ffplay sin su ventana.
-- **VLC no se pudo medir automáticamente**: su filtro de capturas con salida de vídeo ficticia
-  descarta frames por sí mismo. Siempre mantiene un búfer (`--network-caching`): para la menor
-  latencia, mpv o ffplay.
+- **The receiver is most of the latency**: the same stream takes 0.72 s with plain ffmpeg and
+  0.14 s with mpv. The "0.85 s" the old bench measured was mostly its receiver.
+- **RTP saves ~30-40 ms** over MPEG-TS (no PCR, no demuxer buffer).
+- mpv was measured with `--untimed` (each frame as soon as it is decoded), and "ffmpeg with
+  ffplay's flags" is ffmpeg with `-fflags nobuffer -flags low_delay` dumping raw video: ffplay's
+  pipeline without its window.
+- **VLC could not be measured automatically**: its snapshot filter with a dummy video output drops
+  frames by itself. It always keeps a buffer (`--network-caching`): for the lowest latency use mpv
+  or ffplay.
 
-### El retraso de HTTP/TCP, medido
+### The HTTP/TCP delay, measured
 
-Con un receptor que va al ritmo de las marcas de tiempo (como un reproductor) y que se conecta 4 s
-después de arrancar el stream:
+With a receiver that follows the timestamps (like a player) and connects 4 s after the stream
+starts:
 
-| Pipeline | Latencia | fps del encoder |
+| Pipeline | Latency | Encoder fps |
 |---|---|---|
-| antiguo (`setpts=N/fps`) | **3,741 s** (3,703-3,750) | 39-42 (se pone al día) |
-| nuevo (reloj de captura) | **0,611 s** (0,596-0,622) | 29,8 |
+| old (`setpts=N/fps`) | **3.741 s** (3.703-3.750) | ~39 (catching up) |
+| new (capture clock) | **0.611 s** (0.596-0.622) | 29.8 |
 
-El antiguo heredaba la espera: es lo que llevó a VLC a más de 30 s de retraso. Con el nuevo, la
-latencia de HTTP es la misma que la de UDP con ese receptor (0,596 s).
+The old pipeline inherited the wait: that is what drove VLC to more than 30 s of delay. With the
+new one, HTTP latency matches UDP with the same receiver (0.596 s).
 
-### Perfiles (Configuración → Calidad)
+### Profiles (Settings → Quality)
 
-| Perfil | fps / GOP | Latencia | CPU del encoder |
+| Profile | fps / GOP | Latency | Encoder CPU |
 |---|---|---|---|
-| **Fluida** (máxima fluidez) | 30 / 6 | 0,194 s | 130 % |
-| **Equilibrada** | 24 / 6 | 0,233 s | 121 % |
-| **Ligera** (Wi-Fi lento o juego exigente) | 20 / 10 | 0,286 s | 106 % |
+| **Smooth** (maximum smoothness) | 30 / 6 | 0.194 s | 130 % |
+| **Balanced** | 24 / 6 | 0.233 s | 121 % |
+| **Light** (slow Wi-Fi or demanding game) | 20 / 10 | 0.286 s | 106 % |
 
-### Ajustes del sistema
+### System tuning
 
-- **Ahorro de energía del Wi-Fi** (`wifi_powersave_off` en `config.json`, por defecto `false`).
-  En UDP no cambia la latencia (0,183 s con, 0,179 s sin); en HTTP ahorra ~22 ms (0,199 frente a
-  0,177 s), y duplica el caudal TCP. Si se activa, el daemon lo quita al emitir y lo restaura al
-  parar (no si se mata con `kill -9`).
-- **Prioridad del encoder** (`encoder_nice`, por defecto `0`). Con 3 núcleos ocupados (como un
-  emulador pesado) la latencia sube de 0,19 a 0,35 s, y subir la prioridad **no la mejoró**
-  (0,345 / 0,438 / 0,451 s con nice 0 / -5 / -10). Por defecto, el juego no pierde CPU.
-- **Las marcas de tiempo salen del reloj de captura** (`-use_wallclock_as_timestamps`): ver la
-  tabla de HTTP/TCP. Al reiniciarse el encoder por un cambio de ajuste, `+initial_discontinuity`
-  le dice al reproductor que resincronice.
-- **Firewall del PC**: tiene que dejar entrar el puerto UDP del stream (en RTP también el
-  siguiente, para RTCP). Por ejemplo `sudo ufw allow 8000:8010/udp`.
+- **Wi-Fi power saving** (`wifi_powersave_off` in `config.json`, default `false`). Over UDP it
+  does not change the latency (0.183 s on, 0.179 s off); over HTTP it saves ~22 ms (0.199 vs
+  0.177 s), and it doubles TCP throughput. When enabled, the daemon turns power saving off while
+  streaming and restores it on stop (not if it is killed with `kill -9`).
+- **Encoder priority** (`encoder_nice`, default `0`). With 3 cores busy (like a heavy emulator) the
+  latency rises from 0.19 to 0.35 s, and raising the priority **did not improve it** (0.345 /
+  0.438 / 0.451 s with nice 0 / -5 / -10). By default the game keeps its CPU.
+- **Timestamps come from the capture clock** (`-use_wallclock_as_timestamps`): see the HTTP/TCP
+  table. When the encoder restarts after a settings change, `+initial_discontinuity` tells the
+  player to resynchronize.
+- **The PC's firewall** must let the stream's UDP port in (with RTP also the next one, for RTCP),
+  e.g. `sudo ufw allow 8000:8010/udp`.
 
-Para repetir la medición (para EmulationStation unos ~20 minutos y lo restaura al terminar):
+To repeat the measurement (it stops EmulationStation for ~20 minutes and restores it):
 
 ```bash
-python3 tools/bench.py --dry-run                     # las variantes y su comando de ffmpeg
-SCREENSTREAM_PASS=linux python3 tools/bench.py       # la sesión completa
+python3 tools/bench.py --dry-run                     # the variants and their ffmpeg command
+SCREENSTREAM_PASS=linux python3 tools/bench.py       # the full session
 ```
 
 ---
 
-## Problemas frecuentes
+## Troubleshooting
 
-**No llega nada a la TV.**
-- La TV debe estar en la **misma red** que la consola. En redes de invitados el router aísla
-  en un solo sentido y la consola no puede empujar nada.
-- Si el cliente es un PC con `ufw` activo (`ufw status verbose` → `deny (incoming)`), hay que
-  abrir el puerto: `sudo ufw allow 8008/udp`.
-- En UDP, la IP de destino debe ser la del cliente: usa `./tools/announce.sh`.
+**Nothing shows up on the TV.**
+- The TV must be on the **same network** as the console. On guest networks the router isolates
+  devices in one direction and the console cannot push anything.
+- If the client is a PC with `ufw` active (`ufw status verbose` → `deny (incoming)`), open the
+  port: `sudo ufw allow 8008/udp` (with RTP, 8009 too, for RTCP).
+- With UDP and RTP the destination must be the client's IP: use `./tools/announce.sh` or
+  *Settings → Destination*.
 
-**Va lento.**
-- Comprueba los flags de VLC (sobre todo `--network-caching`).
-- Si usas TCP, cambia a UDP: el búfer del socket es el problema.
-- El throughput real del WiFi no es el límite: con el vídeo corriendo se miden **82 Mbit/s**
-  entre consola y PC, y el stream usa 2-7 Mbit/s.
+**It feels slow.**
+- The receiver matters most: mpv or ffplay with the low-latency flags (`tools/watch.sh`).
+- Check the VLC flags (especially `--network-caching`).
+- If you are on TCP, switch to UDP: the socket buffer is the problem.
+- Wi-Fi throughput is rarely the limit: TCP from the console to the PC gets 10-16 Mbps with power
+  saving on and 27-28 Mbps without it, while the stream measured 2.5-3 Mbps on EmulationStation
+  (more in a game with a lot of motion). If the Wi-Fi is tight, try the *Light* quality.
 
-**La pantalla de la consola se queda en negro al mirarla desde la TV.**
-- Es normal que el framebuffer se vea distinto; el emulador sigue en la consola.
+**The console's screen looks different (or black) on the TV.**
+- Expected: the framebuffer is captured as-is, while the emulator keeps running on the console.
 
-**Solo se puede ver en un dispositivo a la vez.**
-- Es el diseño: `-listen 1` acepta una sola conexión. Reinicia el stream para cambiarla.
+**Only one device can watch at a time.**
+- By design: with HTTP and TCP, `-listen 1` accepts a single connection (restart the stream to
+  switch); with UDP and RTP the console sends to a single destination IP.
 
-**La consola se suspende y se corta el stream.**
-- El launcher pone `batterysaver.extendedmode=none` mientras emite y lo restaura al parar.
+**The console suspends and the stream dies.**
+- ScreenStream does not touch KNULLI's battery saver. If the console goes to sleep while
+  streaming, turn suspend off (`knulli-settings-set system.batterysaver.extendedmode none` over
+  SSH) and restore it when you are done.
 
-**No aparece la entrada en el menú de Ports.**
-- Reinicia EmulationStation (se relee el `gamelist.xml`).
+**The panel says the ScreenStream service is not responding.**
+- Pressing A on *Start streaming* makes the panel try to start it by itself. The daemon's log is
+  `/tmp/screenstreamd.log` on the console.
 
----
-
-## Cómo está hecho
-
-```
-```
-console/screencastd.py       daemon: ffmpeg, socket de control, metricas, descubrimiento
-console/ui.py                app pygame: lee el mando, habla con el socket, dibuja
-console/layout.py            layout puro (estado -> operaciones de dibujo)
-console/inputmap.py          mapa de entradas del mando (evento pygame -> accion)
-console/ScreenStream.sh      launcher de ES: asegura el daemon y abre la UI
-console/sscfg.py             config.json: carga, validacion, guardado atomico
-console/ssmetrics.py         metricas del encoder (fichero -progress de ffmpeg)
-console/ssclients.py         cliente conectado (parseo de /proc/net/tcp)
-console/ssproto.py           protocolo JSON del socket de control
-console/sswifi.py            ahorro de energia del Wi-Fi (iw)
-console/menu.py              menus del panel (maquina de estados pura)
-console/i18n.py              idiomas (gettext) y console/locale/*.po
-install.sh / uninstall.sh    instalacion por SSH
-tools/watch.sh               abre mpv / ffplay / VLC con baja latencia
-tools/bench.py               banco de latencia v2 (mide el comando del daemon)
-tools/announce.sh            el cliente se anuncia a la consola
-tools/latency-bench.sh       banco de latencia antiguo (historico)
-tools/red-detector.py        detector del frame rojo (video crudo)
-tools/po2mo.py               compila las traducciones (sin GNU gettext)
-tools/i18n-update.sh         regenera la plantilla de traducciones
-tools/preview.py             dibuja las pantallas del panel en PNG
-tests/                       tests (pytest, en un PC normal)
-```
-```
-
-Detalles que costaron tiempo:
-
-- **`/dev/tty0` no se ve en el LCD** de estos dispositivos (no hay `fbcon` en el dmesg), así que
-  el feedback del launcher va a un fichero, no a la pantalla.
-- **`pkill -f "ffmpeg..."` se mata a sí mismo** si el patrón aparece en su propia línea de
-  comandos. En los scripts se mata por PID leyendo `/proc/*/cmdline`.
-- **Sin `-x264opts repeat-headers`**, un cliente que entra con el stream ya iniciado se queda sin
-  los parameter sets (SPS/PPS) y **no decodifica nunca** (`non-existing PPS 0 referenced`). Una TV
-  que conectase tarde se quedaba en negro.
-- **El filtro `select` de ffmpeg no sirve** para detectar frames: su parser se come un nivel de
-  escape y las comas de la expresión la parten en trozos. Por eso el detector lee video crudo.
-- **El rojo del framebuffer no es `(255,0,0)`** sino `(253,0,0)`: la conversión entrega 253 y una
-  comparación exacta nunca detectaría el marcador.
-- **Los 5 s que se ven al abrir un stream con ffmpeg no son latencia**, son su sondeo
-  (`analyzeduration`). Con `-analyzeduration 100000` el primer frame llega en 0,6 s.
-- El ancho de un texto se mide con la fuente real (0,723 em por carácter): estimarlo a ojo
-  sacaba el texto de la pantalla.
-- El demuxer MPEG-TS de ffmpeg tiene `analyzeduration=5s` por defecto: al medir con ffmpeg como
-  receptor aparecen 5 s falsos de latencia.
-- El PCR del MPEG-TS son 33 bits: los timestamps epoch desbordan y dan measurements absurdos.
-- **Con `setpts=N/fps` el reproductor heredaba las esperas**: en HTTP/TCP ffmpeg sondea el
-  framebuffer al arrancar, espera al cliente y la captura se pone al día al doble de velocidad
-  (medido: 15,9 s de vídeo en 9,5 s). Con las marcas del reloj de captura, tiempo real.
-- **Un receptor ffmpeg que vuelca vídeo crudo no va al ritmo de las marcas de tiempo**: decodifica
-  tan rápido como llega, así que no ve un retraso de timestamps. Para eso hace falta un receptor
-  que vaya a su ritmo (`ffmpeg -readrate 1`, VLC). Ojo: `mpv --vo=image` tampoco va a su ritmo,
-  ni siquiera sin `--untimed` (3 s de vídeo en 0,21 s).
-- **En un SDP, `c=` es la dirección donde llega el medio** (el receptor). Con la IP de la consola,
-  ffmpeg y mpv fallan con `bind failed: Cannot assign requested address`.
-- **Con `-probesize 32` un receptor que entra con el stream en marcha no sabe el tamaño** (no ha
-  visto un SPS): ffplay se las arregla, pero ffmpeg a vídeo crudo saca basura.
-- **El VLC de flatpak tiene su propio `/tmp`**: lo que escribe ahí no aparece en el PC.
-- **Medir el reloj de la consola por ssh lo sesga ~0,17 s**: la consola lee su hora al final de un
-  handshake de cientos de ms, no en el punto medio. Por UDP, una ida y vuelta de ~3 ms.
-- La red de las consolas KNULLI puede ser **WPA2+WPA3**: si no conecta, baja a WPA1+WPA2 o activa
-  el servicio experimental `WIRELESS_HYBRID_FIX` en *System Settings → Services*.
+**The entry does not show up in the Ports menu.**
+- Restart EmulationStation (it re-reads `gamelist.xml`).
 
 ---
 
-## Créditos
+## How it works
+
+```
+console/screencastd.py       daemon: ffmpeg, control socket, metrics, discovery
+console/ui.py                pygame app: reads the pad, talks to the socket, draws
+console/layout.py            pure layout (state -> draw operations)
+console/inputmap.py          pad input map (pygame event -> button)
+console/uiactions.py         what each button does (button -> navigation action)
+console/menu.py              panel menus (pure state machine)
+console/ipedit.py            destination IP editor
+console/ScreenStream.sh      ES launcher: makes sure the daemon is up, opens the UI
+console/sscfg.py             config.json: load, validate, atomic save
+console/ssmetrics.py         encoder metrics (ffmpeg's -progress file)
+console/ssclients.py         connected client (/proc/net/tcp parsing)
+console/ssproto.py           JSON protocol of the control socket
+console/sswifi.py            Wi-Fi power saving (iw)
+console/i18n.py              languages (gettext) and console/locale/*.po
+install.sh / uninstall.sh    installation over SSH
+tools/watch.sh               opens mpv / ffplay / VLC with low latency
+tools/bench.py               latency bench v2 (measures the daemon's own command)
+tools/announce.sh            the client announces itself to the console
+tools/gamelist_entry.py      writes the Ports entry into gamelist.xml
+tools/latency-bench.sh       old latency bench (historical)
+tools/measure-latency.sh     first one-shot latency measurement (historical)
+tools/red-detector.py        red frame detector (raw video)
+tools/po2mo.py               compiles the translations (no GNU gettext needed)
+tools/i18n-update.sh         regenerates the translation template
+tools/preview.py             renders the panel screens to PNG
+tests/                       tests (pytest, on an ordinary PC)
+```
+
+Details that cost time:
+
+- **`/dev/tty0` is not visible on the LCD** of these devices (no `fbcon` in dmesg), so the
+  launcher's feedback goes to a file, not to the screen.
+- **`pkill -f "ffmpeg..."` kills itself** when the pattern appears in its own command line. The
+  scripts kill by PID after reading `/proc/*/cmdline`.
+- **Without `-x264opts repeat-headers`**, a client that joins an already running stream gets no
+  parameter sets (SPS/PPS) and **never decodes** (`non-existing PPS 0 referenced`). A TV that
+  connected late would just see a black screen.
+- **ffmpeg's `select` filter is unusable** to detect frames: its parser eats one level of escaping
+  and the commas in the expression split it apart. That is why the detector reads raw video.
+- **The framebuffer red is not `(255,0,0)`** but `(253,0,0)`: the conversion gives 253 and an exact
+  comparison would never detect the marker.
+- ffmpeg's MPEG-TS demuxer defaults to `analyzeduration=5s`: measuring with ffmpeg as the
+  receiver shows 5 s of phantom latency. With `-analyzeduration 100000` the first frame arrives in
+  0.6 s.
+- The MPEG-TS PCR is 33 bits wide: epoch timestamps overflow and produce nonsense measurements.
+- Every text is measured with the real font and fitted to its space (French and Portuguese texts
+  are up to 40% longer than English ones): eyeballing it pushed the text off the screen.
+- **With `setpts=N/fps` the player inherited every wait**: in HTTP/TCP ffmpeg probes the
+  framebuffer at start-up, waits for the client and the capture then catches up at double speed
+  (measured: 15.9 s of video in 9.5 s). With capture-clock timestamps it is real time.
+- **An ffmpeg receiver that dumps raw video does not follow the timestamps**: it decodes as fast as
+  data arrives, so it cannot see a timestamp delay. That needs a receiver that paces itself
+  (`ffmpeg -readrate 1`, VLC). Note: `mpv --vo=image` does not pace either, even without
+  `--untimed` (3 s of video in 0.21 s).
+- **In an SDP, `c=` is where the media arrives** (the receiver). With the console's IP, ffmpeg and
+  mpv fail with `bind failed: Cannot assign requested address`.
+- **With `-probesize 32` a receiver joining a running stream does not know the frame size** (it has
+  not seen an SPS): ffplay copes, ffmpeg writing raw video outputs garbage.
+- **Flatpak VLC has its own `/tmp`**: what it writes there does not show up on the PC.
+- **Reading the console's clock over ssh skews it by ~0.17 s**: the console reads its time at the
+  end of a handshake that takes hundreds of ms, not at the midpoint. Over UDP, one ~3 ms round trip.
+- KNULLI networks may be **WPA2+WPA3**: if it will not connect, drop to WPA1+WPA2 or enable the
+  experimental `WIRELESS_HYBRID_FIX` service in *System Settings → Services*.
+
+---
+
+## Credits
 
 - **KNULLI** — [knulli.org](https://knulli.org) · [knulli-cfw/knulli-linux](https://github.com/knulli-cfw/knulli-linux)
-- **Anbernic-H700-ScreenStream** de [DigiAlchemydsp](https://github.com/DigiAlchemydsp/Anbernic-H700-ScreenStream) (MIT) —
-  inspiró el diseño original del pipeline `fb0 → H.264 → TCP`.
-- **Batocera** — base de KNULLI.
+- **Anbernic-H700-ScreenStream** by [DigiAlchemydsp](https://github.com/DigiAlchemydsp/Anbernic-H700-ScreenStream) (MIT) —
+  inspired the original `fb0 → H.264 → TCP` pipeline design.
+- **Batocera** — the base of KNULLI.
 
-Licencia MIT. Ver [LICENSE](LICENSE).
+MIT licensed. See [LICENSE](LICENSE).
