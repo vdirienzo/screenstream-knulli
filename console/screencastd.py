@@ -365,7 +365,12 @@ class Daemon:
                 return self._fallo("config_invalid", str(exc))
 
             try:
+                nice = int(self.cfg.get("encoder_nice", 0))
+                # the priority is applied in the child, before exec'ing ffmpeg: the
+                # daemon keeps its own
+                preexec = (lambda: os.nice(nice)) if nice else None
                 self._proc = subprocess.Popen(cmd, start_new_session=True,
+                                              preexec_fn=preexec,
                                               stdout=subprocess.DEVNULL,
                                               stderr=subprocess.DEVNULL)
             except OSError as exc:

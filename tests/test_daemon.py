@@ -64,6 +64,7 @@ def daemon(tmp_path, monkeypatch):
 
     def fake_popen(cmd, **kwargs):
         proc = FakeProc(cmd, muere_solo=d.mueren_solo)
+        proc.kwargs = kwargs
         d.arrancados.append(proc)
         return proc
 
@@ -418,3 +419,24 @@ def test_se_puede_dejar_el_ahorro_como_esta(daemon, wifi):
     daemon.cfg = dict(daemon.cfg, wifi_powersave_off=False)
     daemon.start()
     assert wifi["llamadas"] == []
+
+
+# --- encoder priority -----------------------------------------------------------
+
+
+def test_el_encoder_arranca_con_la_prioridad_pedida(daemon, monkeypatch):
+    aplicados = []
+    monkeypatch.setattr(screencastd.os, "nice", lambda n: aplicados.append(n))
+    daemon.cfg = dict(daemon.cfg, encoder_nice=-5)
+    daemon.start()
+    preexec = daemon.arrancados[-1].kwargs.get("preexec_fn")
+    assert preexec is not None
+    preexec()                      # what the child runs before exec'ing ffmpeg
+    assert aplicados == [-5]
+    assert daemon.arrancados[-1].kwargs.get("start_new_session") is True
+
+
+def test_con_prioridad_normal_no_se_toca(daemon):
+    daemon.cfg = dict(daemon.cfg, encoder_nice=0)
+    daemon.start()
+    assert daemon.arrancados[-1].kwargs.get("preexec_fn") is None

@@ -105,3 +105,12 @@ def test_por_defecto_se_quita_el_ahorro_de_energia_del_wifi():
 def test_wifi_powersave_off_tiene_que_ser_booleano():
     clean, errors = sscfg.validate({"wifi_powersave_off": "si"})
     assert clean["wifi_powersave_off"] is True and errors
+
+
+def test_la_prioridad_del_encoder_va_de_menos_20_a_19():
+    for bueno in (-20, -5, 0, 19):
+        clean, errors = sscfg.validate({"encoder_nice": bueno})
+        assert clean["encoder_nice"] == bueno and errors == []
+    for malo in (-21, 20, "5", True, 1.5):
+        clean, errors = sscfg.validate({"encoder_nice": malo})
+        assert clean["encoder_nice"] == sscfg.DEFAULT_CONFIG["encoder_nice"] and errors, malo

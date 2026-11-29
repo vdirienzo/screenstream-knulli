@@ -30,6 +30,9 @@ DEFAULT_CONFIG = {
     # turn off Wi-Fi power save while streaming (measured: 2-3x the
     # throughput); it's restored when stopping
     "wifi_powersave_off": True,
+    # encoder priority (nice): negative = more priority than the game.
+    # The bench decides it measuring under load (see the README)
+    "encoder_nice": 0,
 }
 
 MODES = ("udp", "http", "tcp", "rtp")
@@ -37,6 +40,7 @@ PRESETS = ("ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "sl
 PORT_RANGE = (1, 65535)
 FPS_RANGE = (5, 60)
 GOP_RANGE = (1, 60)
+NICE_RANGE = (-20, 19)
 # los mismos que i18n.SUPPORTED, mas "auto" (un test lo comprueba)
 LANGUAGES = ("auto", "en", "es-419", "pt-BR", "fr")
 
@@ -117,6 +121,12 @@ def validate(cfg):
         errors.append("wifi_powersave_off no es booleano: %r" % (wifi_ps,))
         wifi_ps = out["wifi_powersave_off"]
     out["wifi_powersave_off"] = wifi_ps
+
+    nice = cfg.get("encoder_nice", out["encoder_nice"])
+    if not _is_int(nice) or not (NICE_RANGE[0] <= nice <= NICE_RANGE[1]):
+        errors.append("encoder_nice invalido: %r" % (nice,))
+        nice = out["encoder_nice"]
+    out["encoder_nice"] = nice
 
     language = cfg.get("language", out["language"])
     if language not in LANGUAGES:
