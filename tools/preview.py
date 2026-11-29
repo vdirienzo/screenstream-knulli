@@ -28,7 +28,8 @@ FUENTES = {False: "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
            True: "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"}
 
 STATUS = {"state": "on", "mode": "udp", "target": "192.168.100.215", "port": 8008,
-          "fps": 30, "gop": 6, "language": "auto", "console_ip": "192.168.100.212",
+          "fps": 30, "gop": 15, "audio": False, "language": "auto",
+          "console_ip": "192.168.100.212",
           "bitrate_kbps": 1376.6, "fps_measured": 25.1, "client": "192.168.100.215"}
 
 PANTALLAS = [
@@ -36,10 +37,13 @@ PANTALLAS = [
     ("settings", ("menu",)),
     ("connection", ("menu", "accept")),
     ("quality", ("menu", "down", "down", "accept")),
-    ("language", ("menu", "down", "down", "down", "accept")),
+    ("audio", ("menu", "down", "down", "down", "accept")),
+    ("language", ("menu", "down", "down", "down", "down", "accept")),
     ("advanced", ("menu", "up", "accept", "down", "down")),
     ("port", ("menu", "up", "accept", "accept")),
     ("help", ("help",)),
+    ("help-mpv", ("help", "accept")),
+    ("help-vlc", ("help", "down", "accept")),
 ]
 
 
@@ -94,7 +98,9 @@ def main(argv):
 
     for lang in idiomas:
         tr = i18n.translator(lang, catalogos)
-        hoja = Image.new("RGB", (layout.ANCHO * 4 + 30, layout.ALTO * 2 + 10), (60, 60, 60))
+        filas = (len(PANTALLAS) + 3) // 4
+        hoja = Image.new("RGB", (layout.ANCHO * 4 + 30, (layout.ALTO + 10) * filas - 10),
+                         (60, 60, 60))
         for n, (nombre, acciones) in enumerate(PANTALLAS):
             nav = menu.Nav()
             for accion in acciones:

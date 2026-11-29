@@ -34,10 +34,23 @@ def test_negocia_las_variantes_de_cada_idioma():
     assert i18n.negotiate("fr-FR") == "fr"
     assert i18n.negotiate("en_GB") == "en"
     assert i18n.negotiate("es-419") == "es-419"
+    assert i18n.negotiate("it_IT.UTF-8") == "it"
+    assert i18n.negotiate("it_CH") == "it"
+    assert i18n.negotiate("de_DE") == "de"
+    assert i18n.negotiate("de_AT") == "de"
+    assert i18n.negotiate("ru_RU.UTF-8") == "ru"
 
 
 def test_un_idioma_sin_traduccion_no_se_negocia():
-    assert i18n.negotiate("de_DE") is None
+    assert i18n.negotiate("ja_JP") is None
+    assert i18n.negotiate("nl_NL") is None
+
+
+def test_hay_italiano_aleman_y_ruso():
+    assert {"it", "de", "ru"} <= set(i18n.SUPPORTED)
+    assert i18n.NAMES["it"] == "Italiano"
+    assert i18n.NAMES["de"] == "Deutsch"
+    assert i18n.NAMES["ru"] == "Русский"
     assert i18n.negotiate("C") is None
     assert i18n.negotiate("POSIX") is None
     assert i18n.negotiate("") is None
@@ -68,13 +81,13 @@ def test_el_idioma_de_la_consola_manda_sobre_el_entorno(tmp_path):
 def test_sin_knulli_conf_se_usa_el_entorno(tmp_path):
     nada = [str(tmp_path / "no-existe.conf")]
     assert i18n.system_language(nada, {"LANG": "es_AR.UTF-8"}) == "es-419"
-    assert i18n.system_language(nada, {"LANGUAGE": "de:fr", "LANG": "es_AR"}) == "fr"
+    assert i18n.system_language(nada, {"LANGUAGE": "ja:fr", "LANG": "es_AR"}) == "fr"
     assert i18n.system_language(nada, {"LC_ALL": "pt_BR", "LANG": "fr_FR"}) == "pt-BR"
 
 
 def test_un_idioma_de_consola_sin_traduccion_cae_al_ingles(tmp_path):
     conf = tmp_path / "knulli.conf"
-    conf.write_text("system.language=de_DE\n")
+    conf.write_text("system.language=ja_JP\n")
     assert i18n.system_language([str(conf)], {}) == "en"
 
 
@@ -165,6 +178,9 @@ def test_los_numeros_usan_la_coma_decimal_de_cada_idioma(tmp_path):
     assert i18n.translator("es-419", str(tmp_path)).number(0.2) == "0.2"
     assert i18n.translator("pt-BR", str(tmp_path)).number(0.2) == "0,2"
     assert i18n.translator("fr", str(tmp_path)).number(0.5) == "0,5"
+    # it, de and ru: a comma too
+    for lang in ("it", "de", "ru"):
+        assert i18n.translator(lang, str(tmp_path)).number(0.5) == "0,5", lang
 
 
 # --- the compiler (tools/po2mo.py) ---------------------------------------------

@@ -85,3 +85,21 @@ def test_rechaza_un_reproductor_desconocido():
     r = subprocess.run(["bash", WATCH, "--print", "--player", "winamp"],
                        capture_output=True, text=True, timeout=10)
     assert r.returncode != 0
+
+
+def test_con_audio_mpv_va_sin_untimed():
+    # mpv's manual: --untimed breaks a stream with audio
+    linea = _print("--player", "mpv", "--mode", "udp", "--audio")
+    assert "--profile=low-latency" in linea and "--untimed" not in linea
+
+
+def test_sin_audio_el_sdp_es_solo_video():
+    assert "m=audio" not in _print("--mode", "rtp", "--print-sdp")
+
+
+def test_con_audio_el_sdp_describe_el_opus_dos_puertos_arriba():
+    # the console sends the sound in its own RTP session, at port + 2
+    sdp = _print("--mode", "rtp", "--print-sdp", "--audio")
+    assert "m=video 8009 RTP/AVP 96" in sdp
+    assert "m=audio 8011 RTP/AVP 97" in sdp
+    assert "a=rtpmap:97 opus/48000/2" in sdp

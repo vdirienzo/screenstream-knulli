@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ScreenStream 0.4.0\n"
 "Report-Msgid-Bugs-To: https://github.com/vdirienzo/screenstream-knulli/issues\n"
-"POT-Creation-Date: 2026-11-29 00:54-0300\n"
+"POT-Creation-Date: 2026-11-29 05:12-0300\n"
 "PO-Revision-Date: 2026-11-28 22:30+0000\n"
 "Last-Translator: ScreenStream\n"
 "Language-Team: Español (Latinoamérica)\n"
@@ -45,386 +45,497 @@ msgstr "Cruceta al centro"
 msgid "Axis {n} = {value}"
 msgstr "Eje {n} = {value}"
 
-#: console/menu.py:35
+#: console/menu.py:36
 msgid "Send to a device (UDP)"
 msgstr "Enviar a un dispositivo (UDP)"
 
-#: console/menu.py:36
+#: console/menu.py:37
 msgid "The lowest delay. The console sends the picture to the TV or PC you choose in Destination."
 msgstr "El menor retraso. La consola envía la imagen a la TV o PC que elijas en Destino."
 
-#: console/menu.py:38
+#: console/menu.py:39
 msgid "Open from the TV (HTTP)"
 msgstr "Abrir desde la TV (HTTP)"
 
-#: console/menu.py:39
+#: console/menu.py:40
 msgid "The TV or PC opens the link shown on screen. It works with any video player, with a little more delay."
 msgstr "La TV o PC abre el enlace que aparece en pantalla. Funciona con cualquier reproductor de video, con un poco más de retraso."
 
-#: console/menu.py:41
+#: console/menu.py:42
 msgid "TCP (advanced)"
 msgstr "TCP (avanzado)"
 
-#: console/menu.py:42
+#: console/menu.py:43
 msgid "Raw H.264 video over TCP, for video players that need it."
 msgstr "Video H.264 sin contenedor por TCP, para los reproductores que lo necesitan."
 
-#: console/menu.py:43
+#: console/menu.py:44
 msgid "RTP + SDP (advanced)"
 msgstr "RTP + SDP (avanzado)"
 
-#: console/menu.py:44
+#: console/menu.py:45
 msgid "The lowest delay with mpv or ffplay. Copy stream.sdp from the console's shared folder and open it, or use tools/watch.sh on the PC."
 msgstr "El menor retraso con mpv o ffplay. Copia stream.sdp de la carpeta compartida de la consola y ábrelo, o usa tools/watch.sh en la PC."
 
-#: console/menu.py:55
+#: console/menu.py:57
 msgid "30 frames per second. The smoothest picture."
 msgstr "30 cuadros por segundo. La imagen más fluida."
 
-#: console/menu.py:55
+#: console/menu.py:57
 msgid "Smooth"
 msgstr "Fluida"
 
-#: console/menu.py:57
+#: console/menu.py:59
 msgid "Balanced"
 msgstr "Equilibrada"
 
-#: console/menu.py:58
+#: console/menu.py:60
 msgid "24 frames per second. It leaves more power for the game."
 msgstr "24 cuadros por segundo. Deja más potencia para el juego."
 
-#: console/menu.py:60
+#: console/menu.py:62
 msgid "Light"
 msgstr "Ligera"
 
-#: console/menu.py:61
+#: console/menu.py:63
 msgid "20 frames per second. For a slow Wi-Fi or a demanding game."
 msgstr "20 cuadros por segundo. Para un Wi-Fi lento o un juego exigente."
 
-#: console/menu.py:74
+#: console/menu.py:76
 msgid "Connection"
 msgstr "Conexión"
 
-#: console/menu.py:75 console/menu.py:539
+#: console/menu.py:77 console/menu.py:636
 msgid "Destination"
 msgstr "Destino"
 
-#: console/menu.py:76
+#: console/menu.py:78
 msgid "Quality"
 msgstr "Calidad"
 
-#: console/menu.py:77
+#: console/menu.py:79
+msgid "Audio"
+msgstr "Audio"
+
+#: console/menu.py:80
 msgid "Language"
 msgstr "Idioma"
 
-#: console/menu.py:78 console/menu.py:486
+#: console/menu.py:81 console/menu.py:581
 msgid "Advanced"
 msgstr "Avanzado"
 
-#: console/menu.py:79 console/menu.py:551
+#: console/menu.py:82 console/menu.py:648
 msgid "Port"
 msgstr "Puerto"
 
-#: console/menu.py:80
+#: console/menu.py:83
 msgid "Frames per second"
 msgstr "Cuadros por segundo"
 
-#: console/menu.py:81
+#: console/menu.py:84
 msgid "Keyframes"
 msgstr "Cuadros clave"
 
-#: console/menu.py:82
+#: console/menu.py:85
 msgid "Restore recommended settings"
 msgstr "Restablecer valores recomendados"
 
-#: console/menu.py:86
+#: console/menu.py:89
 msgid "How the TV or PC receives the picture."
 msgstr "Cómo recibe la imagen la TV o PC."
 
-#: console/menu.py:87
+#: console/menu.py:90
 msgid "The TV or PC that receives the picture."
 msgstr "La TV o PC que recibe la imagen."
 
-#: console/menu.py:88
+#: console/menu.py:91
 msgid "The smoothness of the picture and the load on the Wi-Fi."
 msgstr "La fluidez de la imagen y la carga en el Wi-Fi."
 
-#: console/menu.py:89
+#: console/menu.py:92
+msgid "Also send the game's sound. Experimental: to keep them in sync, the player delays the picture."
+msgstr "Envía también el sonido del juego. Experimental: para sincronizarlos, el reproductor retrasa la imagen."
+
+#: console/menu.py:94
 msgid "The language of this panel."
 msgstr "El idioma de este panel."
 
-#: console/menu.py:90
+#: console/menu.py:95
 msgid "Port, frames per second and keyframes. Usually there's no need to touch them."
 msgstr "Puerto, cuadros por segundo y cuadros clave. Por lo general no hace falta tocarlos."
 
-#: console/menu.py:92
+#: console/menu.py:97
 #, python-brace-format
 msgid "The network port of the stream. Recommended: {port}. If the PC has a firewall, it must allow it."
 msgstr "El puerto de red de la transmisión. Recomendado: {port}. Si la PC tiene un firewall, debe permitirlo."
 
-#: console/menu.py:94
+#: console/menu.py:99
 msgid "More frames per second: a smoother picture, but more Wi-Fi and CPU."
 msgstr "Más cuadros por segundo: imagen más fluida, pero más uso de Wi-Fi y CPU."
 
-#: console/menu.py:95
+#: console/menu.py:100
 msgid "How often a full picture is sent. More often: it recovers sooner after a glitch, but uses more Wi-Fi."
 msgstr "Cada cuánto se envía una imagen completa. Con más frecuencia: se recupera antes tras un corte, pero usa más Wi-Fi."
 
-#: console/menu.py:97
+#: console/menu.py:102
 #, python-brace-format
 msgid "Port {port}, {fps} frames per second and a keyframe every {gop} frames."
 msgstr "Puerto {port}, {fps} cuadros por segundo y un cuadro clave cada {gop} cuadros."
 
-#: console/menu.py:102
+#: console/menu.py:107
 msgid "Change the Connection to UDP to choose a destination."
 msgstr "Cambia la Conexión a UDP para elegir un destino."
 
-#: console/menu.py:104
+#: console/menu.py:109
 msgid "Only used with “Send to a device (UDP)” and with RTP. With HTTP or TCP, the TV or PC connects to the console."
 msgstr "Solo se usa con “Enviar a un dispositivo (UDP)” y con RTP. Con HTTP o TCP, la TV o PC se conecta a la consola."
 
-#: console/menu.py:109
+#: console/menu.py:117 console/menu.py:540
+msgid "Off"
+msgstr "Desactivado"
+
+#: console/menu.py:117
+msgid "Picture only: the lowest delay."
+msgstr "Solo imagen: el menor retraso."
+
+#: console/menu.py:118
+msgid "Experimental. With a game running, players delayed the picture 0.15-0.4 s, and VLC couldn't show it."
+msgstr "Experimental. Con un juego corriendo, los reproductores retrasaron la imagen 0.15-0.4 s y VLC no pudo mostrarla."
+
+#: console/menu.py:118 console/menu.py:540
+msgid "On"
+msgstr "Activado"
+
+#: console/menu.py:122
+msgid "TCP sends the picture only. For sound, choose UDP, HTTP or RTP in Connection."
+msgstr "TCP solo envía la imagen. Para tener sonido, elige UDP, HTTP o RTP en Conexión."
+
+#: console/menu.py:128
+msgid "The lowest delay. Free, for Windows, macOS and Linux."
+msgstr "El menor retraso. Gratis, para Windows, macOS y Linux."
+
+#: console/menu.py:128
+msgid "mpv on a PC"
+msgstr "mpv en una PC"
+
+#: console/menu.py:129
+msgid "The best-known player. A little more delay than mpv."
+msgstr "El reproductor más conocido. Un poco más de retraso que mpv."
+
+#: console/menu.py:129
+msgid "VLC on a PC"
+msgstr "VLC en una PC"
+
+#: console/menu.py:130
+msgid "A TV or phone"
+msgstr "Una TV o un celular"
+
+#: console/menu.py:130
+msgid "VLC for Android TV, Android or iPhone, or Kodi."
+msgstr "VLC para Android TV, Android o iPhone, o Kodi."
+
+#: console/menu.py:131
+msgid "If nothing arrives"
+msgstr "Si no llega nada"
+
+#: console/menu.py:131
+msgid "The network, the firewall and the destination."
+msgstr "La red, el firewall y el destino."
+
+#: console/menu.py:141
 msgid "There's no destination: choose one in Settings."
 msgstr "No hay destino: elige uno en Configuración."
 
-#: console/menu.py:110
+#: console/menu.py:142
 msgid "Another video encoder is already running on the console."
 msgstr "Ya hay otro codificador de video funcionando en la consola."
 
-#: console/menu.py:111
+#: console/menu.py:143
 #, python-brace-format
 msgid "Port {port} is already in use."
 msgstr "El puerto {port} ya está en uso."
 
-#: console/menu.py:112
+#: console/menu.py:144
 msgid "The video encoder could not start."
 msgstr "No se pudo iniciar el codificador de video."
 
-#: console/menu.py:113
+#: console/menu.py:145
 msgid "The video encoder stopped. Trying again…"
 msgstr "El codificador de video se detuvo. Reintentando…"
 
-#: console/menu.py:114
+#: console/menu.py:146
 msgid "The settings are not valid."
 msgstr "La configuración no es válida."
 
-#: console/menu.py:115
+#: console/menu.py:147
 msgid "The ScreenStream service is not responding."
 msgstr "El servicio de ScreenStream no responde."
 
-#: console/menu.py:145
+#: console/menu.py:210
 #, python-brace-format
 msgid "Every {n} frames ({seconds} s)"
 msgstr "Cada {n} cuadros ({seconds} s)"
 
-#: console/menu.py:244 console/menu.py:453
+#: console/menu.py:315 console/menu.py:545
 #, python-brace-format
 msgid "Automatic ({name})"
 msgstr "Automático ({name})"
 
-#: console/menu.py:245
+#: console/menu.py:316
 msgid "It follows the language of the console."
 msgstr "Usa el idioma de la consola."
 
-#: console/menu.py:266
+#: console/menu.py:337
 msgid "Restore"
 msgstr "Restablecer"
 
-#: console/menu.py:267 console/menu.py:530 console/menu.py:546
-#: console/menu.py:558
+#: console/menu.py:338 console/menu.py:627 console/menu.py:643
+#: console/menu.py:655
 msgid "Cancel"
 msgstr "Cancelar"
 
-#: console/menu.py:268
+#: console/menu.py:339
 msgid "Leave everything as it is."
 msgstr "Dejar todo como está."
 
-#: console/menu.py:280
+#: console/menu.py:351
 msgid "The current destination."
 msgstr "El destino actual."
 
-#: console/menu.py:281
+#: console/menu.py:352
 msgid "A device that announced itself on the network."
 msgstr "Un dispositivo que se anunció en la red."
 
-#: console/menu.py:283
+#: console/menu.py:354
 msgid "Enter IP manually…"
 msgstr "Escribir la IP a mano…"
 
-#: console/menu.py:284
+#: console/menu.py:355
 msgid "Type the IP of the TV or PC with the D-pad."
 msgstr "Escribe la IP de la TV o PC con la cruceta."
 
-#: console/menu.py:344
+#: console/menu.py:415
 #, python-brace-format
 msgid "Use a port between {min} and {max}."
 msgstr "Usa un puerto entre {min} y {max}."
 
-#: console/menu.py:387 console/ui.py:181
+#: console/menu.py:475 console/ui.py:181
 #, python-brace-format
 msgid "Error: {detail}"
 msgstr "Error: {detail}"
 
-#: console/menu.py:389
+#: console/menu.py:477
 msgid "Something went wrong."
 msgstr "Algo salió mal."
 
-#: console/menu.py:400
+#: console/menu.py:488
 msgid "No destination yet: choose one in Settings."
 msgstr "Todavía no hay destino: elige uno en Configuración."
 
-#: console/menu.py:402
+#: console/menu.py:490
 #, python-brace-format
 msgid "Sending to {ip}"
 msgstr "Enviando a {ip}"
 
-#: console/menu.py:404
+#: console/menu.py:492
 #, python-brace-format
 msgid "Destination: {ip}"
 msgstr "Destino: {ip}"
 
-#: console/menu.py:408
+#: console/menu.py:496
 #, python-brace-format
 msgid "Device connected: {ip}"
 msgstr "Dispositivo conectado: {ip}"
 
-#: console/menu.py:409
+#: console/menu.py:497
 msgid "Waiting for a device to connect…"
 msgstr "Esperando que se conecte un dispositivo…"
 
-#: console/menu.py:411
+#: console/menu.py:499
 msgid "The TV or PC opens the link below."
 msgstr "La TV o PC abre el enlace de abajo."
 
-#: console/menu.py:415
+#: console/menu.py:503
 msgid "Start streaming"
 msgstr "Iniciar transmisión"
 
-#: console/menu.py:415
+#: console/menu.py:503
 msgid "Stop streaming"
 msgstr "Detener transmisión"
 
-#: console/menu.py:416 console/menu.py:430
+#: console/menu.py:504 console/menu.py:518
 msgid "Exit"
 msgstr "Salir"
 
-#: console/menu.py:416 console/menu.py:595
+#: console/menu.py:504 console/menu.py:663
 msgid "How to watch"
 msgstr "Cómo verlo"
 
-#: console/menu.py:416 console/menu.py:430 console/menu.py:486
+#: console/menu.py:504 console/menu.py:518 console/menu.py:581
 msgid "Settings"
 msgstr "Configuración"
 
-#: console/menu.py:421
+#: console/menu.py:509
 #, python-brace-format
 msgid "Console {ip}"
 msgstr "Consola {ip}"
 
-#: console/menu.py:423
+#: console/menu.py:511
 msgid "Error"
 msgstr "Error"
 
-#: console/menu.py:423
+#: console/menu.py:511
 msgid "Stopped"
 msgstr "Detenido"
 
-#: console/menu.py:423
+#: console/menu.py:511
 msgid "Streaming"
 msgstr "Transmitiendo"
 
-#: console/menu.py:425
-msgid "Open in VLC"
-msgstr "Abrir en VLC"
+#: console/menu.py:513
+msgid "Open in mpv or VLC"
+msgstr "Abrir en mpv o VLC"
 
-#: console/menu.py:430 console/menu.py:489
+#: console/menu.py:518 console/menu.py:584 console/menu.py:668
 msgid "Select"
 msgstr "Elegir"
 
-#: console/menu.py:441
+#: console/menu.py:529
 msgid "Not needed"
 msgstr "No hace falta"
 
-#: console/menu.py:442 console/menu.py:536
+#: console/menu.py:530 console/menu.py:633
 msgid "Not set"
 msgstr "Sin definir"
 
-#: console/menu.py:448
+#: console/menu.py:536
 #, python-brace-format
 msgid "Custom ({fps} fps)"
 msgstr "Personalizada ({fps} fps)"
 
-#: console/menu.py:489 console/menu.py:597
+#: console/menu.py:539
+msgid "Picture only"
+msgstr "Solo imagen"
+
+#: console/menu.py:584 console/menu.py:668 console/menu.py:739
 msgid "Back"
 msgstr "Volver"
 
-#: console/menu.py:523
+#: console/menu.py:620
 msgid "Restore recommended settings?"
 msgstr "¿Restablecer valores recomendados?"
 
-#: console/menu.py:530
+#: console/menu.py:627
 msgid "Choose"
 msgstr "Elegir"
 
-#: console/menu.py:540
+#: console/menu.py:637
 msgid "Enter the IP of the TV or PC."
 msgstr "Escribe la IP de la TV o PC."
 
-#: console/menu.py:544
+#: console/menu.py:641
 #, python-brace-format
 msgid "Current destination: {ip}"
 msgstr "Destino actual: {ip}"
 
-#: console/menu.py:545 console/menu.py:557
+#: console/menu.py:642 console/menu.py:654
 msgid "Change"
 msgstr "Cambiar"
 
-#: console/menu.py:545 console/menu.py:557
+#: console/menu.py:642 console/menu.py:654
 msgid "Move"
 msgstr "Mover"
 
-#: console/menu.py:546 console/menu.py:558
+#: console/menu.py:643 console/menu.py:655
 msgid "Save"
 msgstr "Guardar"
 
-#: console/menu.py:552
+#: console/menu.py:649
 #, python-brace-format
 msgid "Enter the port, from {min} to {max}."
 msgstr "Escribe el puerto, de {min} a {max}."
 
-#: console/menu.py:556
+#: console/menu.py:653
 #, python-brace-format
 msgid "Recommended: {port}"
 msgstr "Recomendado: {port}"
 
-#: console/menu.py:564
-msgid "1. Connect the TV or PC to the same Wi-Fi network as the console."
-msgstr "1. Conecta la TV o PC a la misma red Wi-Fi que la consola."
+#: console/menu.py:681
+msgid "Copy stream.sdp from the console's shared folder to the PC."
+msgstr "Copia stream.sdp de la carpeta compartida de la consola a la PC."
 
-#: console/menu.py:569
-msgid "2. Copy stream.sdp from the console's shared folder and open it with mpv, ffplay or VLC:"
-msgstr "2. Copia stream.sdp de la carpeta compartida de la consola y ábrelo con mpv, ffplay o VLC:"
+#: console/menu.py:683
+msgid "Open a terminal and run:"
+msgstr "Abre una terminal y ejecuta:"
 
-#: console/menu.py:572
-msgid "On a PC with the project: tools/watch.sh --mode rtp"
-msgstr "En una PC con el proyecto: tools/watch.sh --mode rtp"
+#: console/menu.py:685
+msgid "With this project on the PC, the same in one step:"
+msgstr "Con este proyecto en la PC, lo mismo en un paso:"
 
-#: console/menu.py:577
-msgid "2. Open this link in VLC:"
-msgstr "2. Abre este enlace en VLC:"
+#. TRANSLATORS: VLC's menus as VLC names them in your language
+#: console/menu.py:690
+msgid "Copy stream.sdp from the console's shared folder and open it with Media → Open File."
+msgstr "Copia stream.sdp de la carpeta compartida de la consola y ábrelo con Medio → Abrir archivo."
 
-#: console/menu.py:582
+#. TRANSLATORS: VLC's menu as VLC names it in your language
+#: console/menu.py:694
+msgid "Media → Open Network Stream, and type:"
+msgstr "Medio → Abrir ubicación de red, y escribe:"
+
+#. TRANSLATORS: the Open Network Stream dialog of VLC, as VLC names it
+#: console/menu.py:697
 #, python-brace-format
-msgid "3. If the PC has a firewall, it must let in UDP port {port}."
-msgstr "3. Si la PC tiene un firewall, debe dejar pasar el puerto UDP {port}."
+msgid "Show more options → Caching: {ms} ms."
+msgstr "Mostrar más opciones → Caché: {ms} ms."
 
-#: console/menu.py:584
-msgid "4. Nothing arrives? Check the Destination in Settings, or announce the device by running this on it:"
-msgstr "4. ¿No llega nada? Revisa el Destino en Configuración, o anuncia el dispositivo ejecutando esto en él:"
+#. TRANSLATORS: VLC's preferences ("Show settings: All"), as VLC names them
+#: console/menu.py:699
+msgid "Less delay: in Tools → Preferences → All, set Clock jitter to 0 and the FFmpeg Threads to 1."
+msgstr "Menos retraso: en Herramientas → Preferencias → Todo, pon Clock jitter en 0 y los Hilos de FFmpeg en 1."
 
-#: console/menu.py:591
-msgid "3. Only one device can watch at a time."
-msgstr "3. Solo un dispositivo puede verlo a la vez."
+#: console/menu.py:702
+msgid "Install VLC on the TV or phone, and open a network stream with this link:"
+msgstr "Instala VLC en la TV o el celular y abre un flujo de red con este enlace:"
+
+#: console/menu.py:705
+#, python-brace-format
+msgid "In VLC's settings → Advanced, set the network caching to {ms} ms."
+msgstr "En los ajustes de VLC → Avanzado, pon la caché de red en {ms} ms."
+
+#: console/menu.py:708
+msgid "The Destination must be the TV's IP."
+msgstr "El Destino tiene que ser la IP de la TV."
+
+#: console/menu.py:709
+msgid "Kodi and other players: open the same link."
+msgstr "Kodi y otros reproductores: abre el mismo enlace."
+
+#: console/menu.py:711
+msgid "Connect the TV or PC to the same Wi-Fi network as the console."
+msgstr "Conecta la TV o PC a la misma red Wi-Fi que la consola."
+
+#: console/menu.py:714
+#, python-brace-format
+msgid "If the PC has a firewall, it must let in UDP port {ports}."
+msgstr "Si la PC tiene un firewall, debe dejar pasar el puerto UDP {ports}."
+
+#: console/menu.py:717
+#, python-brace-format
+msgid "If the PC has a firewall, it must let in UDP ports {ports}."
+msgstr "Si la PC tiene un firewall, debe dejar pasar los puertos UDP {ports}."
+
+#: console/menu.py:719
+msgid "Check the Destination in Settings, or announce the device by running this on it:"
+msgstr "Revisa el Destino en Configuración, o anuncia el dispositivo ejecutando esto en él:"
+
+#: console/menu.py:724
+msgid "Only one device can watch at a time."
+msgstr "Solo un dispositivo puede verlo a la vez."
+
+#: console/menu.py:725
+msgid "A lot of delay? It's the player's buffer: use mpv, or lower VLC's caching."
+msgstr "¿Mucho retraso? Es el búfer del reproductor: usa mpv o baja la caché de VLC."
 
 #: console/ui.py:148
 #, python-brace-format
@@ -472,3 +583,12 @@ msgstr "cuadros {frames} · dup {dup} · drop {drop} · reinicios {restarts} · 
 #: console/ui.py:338
 msgid "Gamepad connected"
 msgstr "Control conectado"
+
+#~ msgid "Picture and sound. The player waits a little to keep them in sync."
+#~ msgstr "Imagen y sonido. El reproductor espera un poco para sincronizarlos."
+
+#~ msgid "On a PC with the project: tools/watch.sh --mode rtp"
+#~ msgstr "En una PC con el proyecto: tools/watch.sh --mode rtp"
+
+#~ msgid "2. Open this link in VLC:"
+#~ msgstr "2. Abre este enlace en VLC:"

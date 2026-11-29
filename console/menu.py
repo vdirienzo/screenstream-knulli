@@ -29,6 +29,7 @@ ADVANCED = "advanced"
 PICKER = "picker"
 EDITOR = "editor"
 HELP = "help"
+GUIDE = "guide"
 
 # How the TV gets the picture: (value, name, explanation).
 MODES = (
@@ -68,13 +69,14 @@ GOP_CHOICES = (4, 6, 10, 12, 15, 30)
 RECOMMENDED = {k: sscfg.DEFAULT_CONFIG[k] for k in ("port", "fps", "gop")}
 
 HOME_ITEMS = ("toggle", "settings", "help", "exit")
-SETTINGS_ROWS = ("mode", "target", "quality", "language", "advanced")
+SETTINGS_ROWS = ("mode", "target", "quality", "audio", "language", "advanced")
 ADVANCED_ROWS = ("port", "fps", "gop", "reset")
 
 ROW_LABELS = {
     "mode": N_("Connection"),
     "target": N_("Destination"),
     "quality": N_("Quality"),
+    "audio": N_("Audio"),
     "language": N_("Language"),
     "advanced": N_("Advanced"),
     "port": N_("Port"),
@@ -87,6 +89,8 @@ ROW_HELP = {
     "mode": N_("How the TV or PC receives the picture."),
     "target": N_("The TV or PC that receives the picture."),
     "quality": N_("The smoothness of the picture and the load on the Wi-Fi."),
+    "audio": N_("Also send the game's sound. Experimental: to keep them in sync, the "
+                "player delays the picture."),
     "language": N_("The language of this panel."),
     "advanced": N_("Port, frames per second and keyframes. Usually there's no "
                    "need to touch them."),
@@ -104,6 +108,33 @@ TARGET_OFF_ACTION = N_("Change the Connection to UDP to choose a destination.")
 
 TARGET_OFF = N_("Only used with “Send to a device (UDP)” and with RTP. With HTTP or "
                 "TCP, the TV or PC connects to the console.")
+
+# The sound: (value, name, explanation). Off by default and experimental: measured
+# with Aliens running, every player that syncs picture and sound delayed the
+# picture 0.15-0.4 s (ffmpeg), and VLC lost almost every frame (UDP and RTP,
+# Opus/AAC/MP2, any caching). Without sound: 0.06 s.
+AUDIO = (
+    (False, N_("Off"), N_("Picture only: the lowest delay.")),
+    (True, N_("On"), N_("Experimental. With a game running, players delayed the picture "
+                        "0.15-0.4 s, and VLC couldn't show it.")),
+)
+
+AUDIO_TCP = N_("TCP sends the picture only. For sound, choose UDP, HTTP or RTP in "
+               "Connection.")
+
+# How to watch: one guide per app, (key, name, explanation). Measured with a game
+# running: mpv ~0.15 s, VLC with its caching lowered ~0.2-0.27 s.
+HELP_TOPICS = (
+    ("mpv", N_("mpv on a PC"), N_("The lowest delay. Free, for Windows, macOS and Linux.")),
+    ("vlc", N_("VLC on a PC"), N_("The best-known player. A little more delay than mpv.")),
+    ("tv", N_("A TV or phone"), N_("VLC for Android TV, Android or iPhone, or Kodi.")),
+    ("trouble", N_("If nothing arrives"), N_("The network, the firewall and the "
+                                            "destination.")),
+)
+
+# VLC's network caching (ms) by mode, measured with a game: 60 ms is stable over
+# UDP/RTP; over HTTP/TCP 60 gave spikes and 100 doesn't.
+VLC_CACHING = {"udp": 60, "rtp": 60, "http": 100, "tcp": 100}
 
 # The daemon's errors, by code (its texts are only for its log).
 ERRORS = {
@@ -130,6 +161,39 @@ def vlc_url(status):
         # the player opens the SDP, which is in the folder that KNULLI shares
         return "smb://%s/share/screenstream/stream.sdp" % ip
     return "http://%s:%d/stream.ts" % (ip, port)
+
+
+def mpv_command(status):
+    """The mpv line for the console's mode: low-latency, and --untimed without sound
+    (mpv's manual: with audio it breaks)."""
+    mode = status.get("mode", "udp")
+    partes = ["mpv", "--profile=low-latency"]
+    if not (status.get("audio") and mode != "tcp"):
+        partes.append("--untimed")
+    if mode == "rtp":
+        partes += ["--demuxer-lavf-o-add=protocol_whitelist=[file,udp,rtp]", "stream.sdp"]
+    else:
+        partes.append(vlc_url(status))
+    return " ".join(partes)
+
+
+def watch_command(status):
+    """The same with tools/watch.sh, for a PC with the project."""
+    mode = status.get("mode", "udp")
+    partes = ["tools/watch.sh", "--mode", mode]
+    if mode != "udp":
+        partes += ["--host", status.get("console_ip") or "<IP>"]
+    if status.get("audio") and mode != "tcp":
+        partes.append("--audio")
+    return " ".join(partes)
+
+
+def firewall_ports(status):
+    """The UDP ports the PC has to let in: RTP adds the RTCP and, with sound, its pair."""
+    port = int(status.get("port", 8008))
+    if status.get("mode") != "rtp":
+        return str(port)
+    return "%d-%d" % (port, port + (3 if status.get("audio") else 1))
 
 
 def current_quality(status):
@@ -241,6 +305,12 @@ class Nav:
                                      "set": dict(valores)}
                                     for clave, nombre, desc, valores in QUALITY],
                         current_quality(status))
+        elif fila == "audio":
+            if status.get("mode") == "tcp":
+                return [("notice", AUDIO_TCP, {}, "info")]
+            self._lista("audio", [{"value": v, "label": nombre, "desc": desc,
+                                   "set": {"audio": v}} for v, nombre, desc in AUDIO],
+                        bool(status.get("audio")))
         elif fila == "language":
             opciones = [{"value": "auto", "label": N_("Automatic ({name})"),
                          "auto": True, "desc": N_("It follows the language of the console."),
@@ -349,7 +419,22 @@ class Nav:
         return []
 
     def _handle_help(self, action, status, clients):
-        if action in ("back", "accept", "help", "menu"):
+        if self._mover(len(HELP_TOPICS), action):
+            return []
+        if action == "accept":
+            self.stack.append({"screen": GUIDE, "topic": HELP_TOPICS[self.top["focus"]][0]})
+        elif action in ("back", "help"):
+            self._pop()
+        elif action == "menu":
+            self._a_inicio()
+        return []
+
+    def _handle_guide(self, action, status, clients):
+        if action in ("back", "accept"):
+            self._pop()
+        elif action in ("help", "menu"):
+            # SELECT/START again: out of the help altogether
+            self._pop()
             self._pop()
         return []
 
@@ -363,6 +448,8 @@ class Nav:
             vista = self._vista_inicio(status, tr, diag_text)
         elif pantalla == HELP:
             vista = self._vista_ayuda(status, tr)
+        elif pantalla == GUIDE:
+            vista = self._vista_guia(status, tr)
         elif pantalla == EDITOR:
             vista = self._vista_editor(status, tr)
         elif pantalla == PICKER:
@@ -423,7 +510,7 @@ class Nav:
             "state": state,
             "state_text": {"on": tr("Streaming"), "error": tr("Error")}.get(state, tr("Stopped")),
             "lines": lineas,
-            "url_label": tr("Open in VLC"),
+            "url_label": tr("Open in mpv or VLC"),
             "url": vlc_url(status),
             "items": [{"label": e, "focused": i == self.top["focus"]}
                       for i, e in enumerate(etiquetas)],
@@ -447,6 +534,10 @@ class Nav:
                 if k == clave:
                     return tr(nombre)
             return tr("Custom ({fps} fps)").format(fps=status.get("fps", "?"))
+        if fila == "audio":
+            if status.get("mode") == "tcp":
+                return tr("Picture only")
+            return tr("On") if status.get("audio") else tr("Off")
         if fila == "language":
             setting = status.get("language", "auto")
             if setting in i18n.NAMES:
@@ -467,12 +558,13 @@ class Nav:
         filas = SETTINGS_ROWS if pantalla == SETTINGS else ADVANCED_ROWS
         focus = self.top["focus"]
         udp = status.get("mode", "udp") in PUSH_MODES   # does it need a destination?
+        tcp = status.get("mode") == "tcp"                # no sound
         vista_filas = []
         for i, fila in enumerate(filas):
             vista_filas.append({
                 "label": tr(ROW_LABELS[fila]),
                 "value": self._valor(fila, status, tr, system_lang),
-                "enabled": udp or fila != "target",
+                "enabled": not ((fila == "target" and not udp) or (fila == "audio" and tcp)),
                 "focused": i == focus,
                 "current": False,
                 "more": True,
@@ -480,6 +572,8 @@ class Nav:
         enfocada = filas[focus]
         if enfocada == "target" and not udp:
             descripcion = tr(TARGET_OFF)
+        elif enfocada == "audio" and tcp:
+            descripcion = tr(AUDIO_TCP)
         else:
             descripcion = tr(ROW_HELP[enfocada]).format(**RECOMMENDED)
         return {
@@ -495,6 +589,8 @@ class Nav:
             return current_quality(status)
         if kind == "language":
             return status.get("language", "auto")
+        if kind == "audio":
+            return bool(status.get("audio"))
         if kind == "reset":
             return None
         return status.get({"mode": "mode", "target": "target", "fps": "fps",
@@ -560,40 +656,85 @@ class Nav:
         }
 
     def _vista_ayuda(self, status, tr):
+        """How to watch: the list of apps, one guide each."""
+        focus = self.top["focus"]
+        return {
+            "screen": "list",
+            "title": tr("How to watch"),
+            "rows": [{"label": tr(nombre), "value": "", "enabled": True,
+                      "focused": i == focus, "current": False, "more": True}
+                     for i, (_, nombre, _) in enumerate(HELP_TOPICS)],
+            "description": tr(HELP_TOPICS[focus][2]),
+            "hints": [("A", tr("Select")), ("B", tr("Back"))],
+        }
+
+    def _vista_guia(self, status, tr):
+        """The steps for one app, for the console's mode (and its sound)."""
+        topic = self.top["topic"]
+        mode = status.get("mode", "udp")
         url = vlc_url(status)
-        pasos = [
-            {"text": tr("1. Connect the TV or PC to the same Wi-Fi network as the console."),
-             "style": "text"},
-        ]
-        if status.get("mode") == "rtp":
-            pasos += [
-                {"text": tr("2. Copy stream.sdp from the console's shared folder and "
-                            "open it with mpv, ffplay or VLC:"), "style": "text"},
-                {"text": url, "style": "code"},
-                {"text": tr("On a PC with the project: tools/watch.sh --mode rtp"),
-                 "style": "text"},
-            ]
+        cache = VLC_CACHING.get(mode, 100)
+        pasos = []           # ("text" | "code", text); the texts are numbered
+
+        if topic == "mpv":
+            if mode == "rtp":
+                pasos.append(("text", tr("Copy stream.sdp from the console's shared folder to "
+                                         "the PC.")))
+            pasos.append(("text", tr("Open a terminal and run:")))
+            pasos.append(("code", mpv_command(status)))
+            pasos.append(("text", tr("With this project on the PC, the same in one step:")))
+            pasos.append(("code", watch_command(status)))
+        elif topic == "vlc":
+            if mode == "rtp":
+                # TRANSLATORS: VLC's menus as VLC names them in your language
+                pasos.append(("text", tr("Copy stream.sdp from the console's shared folder and "
+                                         "open it with Media → Open File.")))
+            else:
+                # TRANSLATORS: VLC's menu as VLC names it in your language
+                pasos.append(("text", tr("Media → Open Network Stream, and type:")))
+                pasos.append(("code", url))
+            # TRANSLATORS: the Open Network Stream dialog of VLC, as VLC names it
+            pasos.append(("text", tr("Show more options → Caching: {ms} ms.").format(ms=cache)))
+            # TRANSLATORS: VLC's preferences ("Show settings: All"), as VLC names them
+            pasos.append(("text", tr("Less delay: in Tools → Preferences → All, set Clock "
+                                     "jitter to 0 and the FFmpeg Threads to 1.")))
+        elif topic == "tv":
+            pasos.append(("text", tr("Install VLC on the TV or phone, and open a network "
+                                     "stream with this link:")))
+            pasos.append(("code", url))
+            pasos.append(("text", tr("In VLC's settings → Advanced, set the network caching "
+                                     "to {ms} ms.").format(ms=cache)))
+            if mode in PUSH_MODES:
+                pasos.append(("text", tr("The Destination must be the TV's IP.")))
+            pasos.append(("text", tr("Kodi and other players: open the same link.")))
         else:
-            pasos += [
-                {"text": tr("2. Open this link in VLC:"), "style": "text"},
-                {"text": "vlc --network-caching=100 " + url, "style": "code"},
-            ]
-        if status.get("mode", "udp") in PUSH_MODES:
-            pasos += [
-                {"text": tr("3. If the PC has a firewall, it must let in UDP port {port}.")
-                 .format(port=status.get("port", RECOMMENDED["port"])), "style": "text"},
-                {"text": tr("4. Nothing arrives? Check the Destination in Settings, or "
-                            "announce the device by running this on it:"),
-                 "style": "text"},
-                {"text": "echo x | nc -u -w1 %s 8007" % (status.get("console_ip") or "<IP>"),
-                 "style": "code"},
-            ]
-        else:
-            pasos.append({"text": tr("3. Only one device can watch at a time."),
-                          "style": "text"})
+            pasos.append(("text", tr("Connect the TV or PC to the same Wi-Fi network as the "
+                                     "console.")))
+            if mode in PUSH_MODES:
+                pasos.append(("text", tr("If the PC has a firewall, it must let in UDP port "
+                                         "{ports}.").format(ports=firewall_ports(status))
+                              if mode != "rtp" else
+                              tr("If the PC has a firewall, it must let in UDP ports "
+                                 "{ports}.").format(ports=firewall_ports(status))))
+                pasos.append(("text", tr("Check the Destination in Settings, or announce the "
+                                         "device by running this on it:")))
+                pasos.append(("code", "echo x | nc -u -w1 %s 8007"
+                              % (status.get("console_ip") or "<IP>")))
+            else:
+                pasos.append(("text", tr("Only one device can watch at a time.")))
+            pasos.append(("text", tr("A lot of delay? It's the player's buffer: use mpv, or "
+                                     "lower VLC's caching.")))
+
+        steps, n = [], 0
+        for estilo, texto in pasos:
+            if estilo == "text":
+                n += 1
+                texto = "%d. %s" % (n, texto)
+            steps.append({"text": texto, "style": estilo})
+        nombre = [t[1] for t in HELP_TOPICS if t[0] == topic][0]
         return {
             "screen": "help",
-            "title": tr("How to watch"),
-            "steps": pasos,
+            "title": tr(nombre),
+            "steps": steps,
             "hints": [("B", tr("Back"))],
         }

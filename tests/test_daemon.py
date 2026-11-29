@@ -493,3 +493,10 @@ def test_leer_la_pantalla_sin_emitir_no_es_un_encoder(tmp_path):
         (raiz / pid).mkdir(parents=True)
         (raiz / pid / "cmdline").write_bytes(cmd)
     assert screencastd.encoder_pids(str(raiz)) == ["300", "400"]
+
+
+def test_el_estado_dice_si_va_el_audio(daemon):
+    # the panel needs it to show the Audio row (and the help, the right mpv line)
+    assert daemon.status()["audio"] is False
+    assert daemon.set_many({"audio": True})["ok"]
+    assert daemon.status()["audio"] is True

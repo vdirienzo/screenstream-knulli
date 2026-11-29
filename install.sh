@@ -79,7 +79,7 @@ sh -n /userdata/roms/ports/ScreenStream.sh || exit 1
 # that every module arrived (scp failures are swallowed above): a missing
 # one would only show up when the panel crashes on launch
 cd /userdata/screenstream && python3 -c "import screencastd, sswifi, menu, layout, inputmap, uiactions, ipedit, i18n" || exit 1
-for lang in es_419 pt_BR fr; do
+for lang in es_419 pt_BR fr it de ru; do
     [ -f "/userdata/screenstream/locale/$lang/LC_MESSAGES/screenstream.mo" ] || { echo "NO_LOCALE $lang"; exit 1; }
 done
 python3 -c "import pygame" >/dev/null 2>&1 || { echo NO_PYGAME; exit 1; }

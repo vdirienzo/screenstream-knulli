@@ -97,7 +97,7 @@ def test_moverse_por_los_menus_no_guarda_nada(app):
 
 
 def test_el_idioma_elegido_cambia_el_traductor(app):
-    _pulsar(app, "start", "down", "down", "down", "a")   # Language
+    _pulsar(app, "start", "down", "down", "down", "down", "a")   # Language
     _pulsar(app, "down", "down", "down", "down", "a")    # Français
     assert app.tr.lang == "fr"
 

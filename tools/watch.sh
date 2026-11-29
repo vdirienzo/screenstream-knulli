@@ -14,6 +14,9 @@
 #          (see the measurements below, in the vlc case).
 # In RTP the players need an SDP (codec and port): it's generated here.
 # --print-sdp prints it (the bench uses it).
+# --audio: the console sends the game's sound too (Settings -> Audio): mpv goes
+# without --untimed (its manual: it breaks a stream with audio) and the SDP
+# describes the Opus session, two ports up.
 set -euo pipefail
 
 PLAYER=""
@@ -22,6 +25,7 @@ HOST="${SCREENSTREAM_HOST:-192.168.100.212}"
 PORT="${SCREENSTREAM_PORT:-8008}"
 PRINT=0
 PRINT_SDP=0
+AUDIO=0
 
 die() { printf 'watch.sh: %s\n' "$*" >&2; exit 2; }
 
@@ -33,7 +37,8 @@ while [ $# -gt 0 ]; do
         --port)   PORT="${2:?missing --port}"; shift 2 ;;
         --print)  PRINT=1; shift ;;
         --print-sdp) PRINT_SDP=1; shift ;;
-        -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+        --audio)  AUDIO=1; shift ;;
+        -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
         *) die "unknown option: $1" ;;
     esac
 done
@@ -45,6 +50,10 @@ sdp() {
     # With the console's IP ffmpeg/mpv fail with "bind failed: Cannot assign requested address".
     printf 'v=0\no=- 0 0 IN IP4 %s\ns=ScreenStream\nc=IN IP4 0.0.0.0\nt=0 0\n' "$HOST"
     printf 'm=video %s RTP/AVP 96\na=rtpmap:96 H264/90000\na=fmtp:96 packetization-mode=1\n' "$PORT"
+    if [ "$AUDIO" -eq 1 ]; then
+        printf 'm=audio %s RTP/AVP 97\na=rtpmap:97 opus/48000/2\na=fmtp:97 sprop-stereo=1\n' \
+            "$((PORT + 2))"
+    fi
 }
 
 if [ "$PRINT_SDP" -eq 1 ]; then
@@ -76,7 +85,8 @@ fi
 
 case "$PLAYER" in
     mpv)
-        CMD=(mpv --profile=low-latency --untimed)
+        CMD=(mpv --profile=low-latency)
+        [ "$AUDIO" -eq 1 ] || CMD+=(--untimed)
         [ "$MODE" = rtp ] && CMD+=("--demuxer-lavf-o-add=protocol_whitelist=[file,udp,rtp]")
         ;;
     ffplay)
