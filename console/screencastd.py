@@ -42,6 +42,20 @@ PUSH_MODES = ("udp", "rtp")
 DISCOVER_PORT = 8007
 METRICS_INTERVAL = 0.5
 BACKOFF = (1, 2, 4, 8, 30)
+# a run of the encoder longer than this was fine: the backoff starts over
+STABLE_RUN = 10.0
+
+
+def siguiente_espera(indice, duracion, estable=STABLE_RUN):
+    """(seconds to wait, next index) after the encoder dies.
+
+    Exponential by POSITION in BACKOFF (1, 2, 4, 8, 30, 30...), and back to the
+    start if the run lasted more than `estable`: in HTTP/TCP ffmpeg exits every
+    time a player disconnects, and whoever comes next shouldn't wait 30 s.
+    """
+    if duracion >= estable:
+        indice = 0
+    return BACKOFF[min(indice, len(BACKOFF) - 1)], indice + 1
 # claves de config que cambian el flujo de video: cambiarlas reinicia ffmpeg
 STREAM_KEYS = ("mode", "target", "port", "fps", "gop", "preset")
 
@@ -121,25 +135,32 @@ def build_command(cfg, progress_path=PROGRESS_PATH, tuning=None, sdp_path=SDP_PA
         # iniciado se queda sin SPS/PPS y no decodifica nunca.
         "-x264opts", "repeat-headers",
         "-profile:v", "baseline", "-pix_fmt", "yuv420p",
-        "-flush_packets", "1", "-muxdelay", "0", "-muxpreload", "0",
+        "-flush_packets", "1", "-muxpreload", "0",
         "-progress", str(progress_path),
     ]
 
     # Each change of setting restarts the encoder and the timestamps start
     # over from zero while the player keeps playing: the discontinuity is marked
     # in the first packets so that it resynchronizes instead of taking them as late.
-    mpegts = ["-f", "mpegts", "-mpegts_flags", "+initial_discontinuity"]
+    # -muxdelay 0.2: the MPEG-TS clock (PCR) goes 200 ms ahead of the frames. With 0
+    # the decoder has no margin (T-STD) and VLC, which syncs to the PCR, takes
+    # everything as late: with a short buffer it freezes the picture (measured with
+    # tools/glass.py: with 0 and 0.1, latency growing 1 s per second; with 0.2, 0.37 s
+    # stable). mpv/ffplay in low latency don't change.
+    # Over HTTP (TCP) VLC is stable with 0 (0.324 s) and 0.2 only adds delay (0.546 s).
+    def mpegts(muxdelay):
+        return ["-muxdelay", muxdelay, "-f", "mpegts", "-mpegts_flags", "+initial_discontinuity"]
     if mode == "udp":
-        cmd += mpegts + ["udp://%s:%d?pkt_size=1316&flush_packets=1" % (cfg["target"], port)]
+        cmd += mpegts("0.2") + ["udp://%s:%d?pkt_size=1316&flush_packets=1" % (cfg["target"], port)]
     elif mode == "http":
-        cmd += ["-listen", "1"] + mpegts + ["http://0.0.0.0:%d/stream.ts" % port]
+        cmd += ["-listen", "1"] + mpegts("0") + ["http://0.0.0.0:%d/stream.ts" % port]
     elif mode == "tcp":
-        cmd += ["-listen", "1", "-f", "h264",
+        cmd += ["-muxdelay", "0", "-listen", "1", "-f", "h264",
                 "tcp://0.0.0.0:%d?listen=1" % port]
     elif mode == "rtp":
         # raw H.264 over RTP: no MPEG-TS (no PCR or demuxer buffer), the
         # lowest delay with mpv/ffplay. 1200 bytes fit in any MTU.
-        cmd += ["-f", "rtp", "-sdp_file", sdp_path,
+        cmd += ["-muxdelay", "0", "-f", "rtp", "-sdp_file", sdp_path,
                 "rtp://%s:%d?pkt_size=1200" % (cfg["target"], port)]
     else:
         raise ValueError("modo desconocido: %r" % (mode,))
@@ -220,6 +241,8 @@ class Daemon:
         self.announced = collections.deque(maxlen=10)
         self.encoder_restarts = 0
         self.started_at = None
+        # position in BACKOFF of the next restart (see siguiente_espera)
+        self._backoff = 0
         # (interface, previous state) if the daemon turned off Wi-Fi power save:
         # only what it turned off itself is restored
         self._ps_previo = None
@@ -404,6 +427,7 @@ class Daemon:
     def stop(self):
         with self._lock:
             self._wanted = False
+            self._backoff = 0       # the user's next start begins from scratch
             proc = self._proc
             self._proc = None
             self.state = "off"
@@ -430,32 +454,35 @@ class Daemon:
         return self.start()
 
     def _supervise(self):
-        """Vigila ffmpeg: si muere, lo relanza con backoff."""
-        delay = 0
-        while not self._stop.is_set():
-            with self._lock:
-                proc = self._proc
-            if proc is None:
+        """Watches ffmpeg: if it dies, relaunches it with backoff.
+
+        A single supervisor per encoder: when it relaunches, start() creates the
+        new one and this one ends (before, both kept watching the same process
+        and whichever relaunched it was a race).
+        """
+        with self._lock:
+            proc = self._proc
+            inicio = self.started_at or time.time()
+        if proc is None:
+            return
+        code = proc.wait()
+        if self._stop.is_set():
+            return
+        with self._lock:
+            if self._proc is not proc:
                 return
-            code = proc.wait()
-            if self._stop.is_set():
-                return
-            with self._lock:
-                if self._proc is not proc:
-                    return
-                self.encoder_restarts += 1
-                self._fallo("ffmpeg_exited", "ffmpeg termino con codigo %s" % code)
-                self._proc = None
-            delay = BACKOFF[min(delay, len(BACKOFF) - 1)]
-            # espera interrumpible: si el daemon se apaga, no esperamos
-            if self._stop.wait(delay):
-                return
-            delay = min(delay + 1, len(BACKOFF) - 1)
-            if not self._wanted:
-                # el usuario ha parado el stream mientras esperaban: no se
-                # vuelve a encender solo
-                return
-            self.start()
+            self.encoder_restarts += 1
+            self._fallo("ffmpeg_exited", "ffmpeg termino con codigo %s" % code)
+            self._proc = None
+            espera, self._backoff = siguiente_espera(self._backoff, time.time() - inicio)
+        # interruptible wait: if the daemon shuts down, we don't wait
+        if self._stop.wait(espera):
+            return
+        if not self._wanted:
+            # the user stopped the stream while waiting: it doesn't turn
+            # itself back on
+            return
+        self.start()
 
     # -------------------------------------------------------------- config
     def set(self, key, value):

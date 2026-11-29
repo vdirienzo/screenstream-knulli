@@ -458,3 +458,23 @@ def test_por_defecto_no_se_toca_el_wifi(daemon, wifi):
     daemon.start()
     daemon.stop()
     assert wifi["llamadas"] == []
+
+
+# --- the supervisor's backoff ----------------------------------------------------
+# In HTTP/TCP ffmpeg exits every time a player disconnects. With
+# `delay = BACKOFF[min(delay, ...)]` (it mixed position and value) the waits came
+# out 1, 4, 30, 30, 30 s and never went back down: reopening VLC meant waiting 30 s.
+
+
+def test_la_espera_crece_por_posicion():
+    esperas, i = [], 0
+    for _ in range(6):
+        espera, i = screencastd.siguiente_espera(i, duracion=0.5)
+        esperas.append(espera)
+    assert esperas == [1, 2, 4, 8, 30, 30]
+
+
+def test_tras_una_tanda_que_fue_bien_la_espera_vuelve_al_principio():
+    # a player watched it for minutes and left: the next one shouldn't wait 30 s
+    espera, i = screencastd.siguiente_espera(4, duracion=120)
+    assert espera == 1 and i == 1
