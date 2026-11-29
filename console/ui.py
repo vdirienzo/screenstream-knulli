@@ -17,8 +17,14 @@ import sys
 import time
 
 os.environ.setdefault("SDL_NOMOUSE", "1")
+# The panel never plays a sound (there is no pygame.mixer in the code), but
+# pygame.init() opens the audio device anyway (PipeWire on the console) and
+# that costs ~5 % of a core for nothing (measured on the console, 2026-11-29:
+# 6.7 % of a core with the device open, 1.7 % with the dummy driver). The
+# game's sound is captured by the daemon, through PulseAudio, not by the panel.
+os.environ["SDL_AUDIODRIVER"] = "dummy"
 
-import pygame  # noqa: E402  (despues de SDL_NOMOUSE)
+import pygame  # noqa: E402  (despues de SDL_NOMOUSE y SDL_AUDIODRIVER)
 
 import i18n  # noqa: E402
 import inputmap  # noqa: E402
@@ -32,6 +38,8 @@ DAEMON_PATH = "/userdata/screenstream/screencastd.py"
 FUENTE_NEGRITA = "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf"
 FUENTE_NORMAL = "/usr/share/fonts/dejavu/DejaVuSans.ttf"
 POLL = 0.4
+# where the repaints are counted (empty = don't count them): the bench uses it
+REPAINTS = os.environ.get("SCREENSTREAM_REPAINTS", "")
 
 
 class Cliente:
@@ -233,6 +241,14 @@ class App:
                              diag_text=self.texto_diag() if self.nav.diag else None)
 
     def dibujar(self, screen, vista):
+        if REPAINTS:
+            # opt-in: the latency bench counts the repaints with this (the
+            # hash of fb0 only sees the visible ones)
+            try:
+                with open(REPAINTS, "a") as fh:
+                    fh.write("%f\n" % time.time())
+            except OSError:
+                pass
         for op in layout.build(vista, self.medir):
             if op["kind"] == "rect":
                 caja = pygame.Rect(op["x"], op["y"], op["w"], op["h"])
@@ -343,8 +359,11 @@ class App:
                 ultimo_poll = ahora
                 self.refrescar()
 
-            # it only redraws if what's seen changed: writing 1.2 MB per frame
-            # to fb0 is 37 MB/s and the encoder already takes a core
+            # it only redraws if what's seen changed: the panel maps fb0 and
+            # draws with the GPU (it doesn't write() it), so the cost is the
+            # redraw itself: 1.2 MB of pixels, ~10 ms of CPU. Measured on the
+            # console (2026-11-29): 1.4 repaints per second with the stream
+            # on, 0 with it off, and 1.7 % of a core in total.
             vista = self.vista()
             if vista != ultima_vista:
                 self.dibujar(screen, vista)

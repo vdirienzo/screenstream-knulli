@@ -64,7 +64,10 @@ def main():
                           "-vf", "scale=64:48:flags=area,format=gray",
                           "-flush_packets", "1", "-f", "rawvideo", "pipe:1"],
                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    patrones = {"emulador": "retroarch", "encoder": "screenstream-progress"}
+    # the panel is measured too: it used to be invisible to the bench (the
+    # gap analysis G10: "coste de CPU de la UI sobre fb0, sin medir")
+    patrones = {"emulador": "retroarch", "encoder": "screenstream-progress",
+                "panel": "screenstream/ui.py"}
     muestras = []
     previo = None
     n = 0

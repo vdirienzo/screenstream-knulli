@@ -6,6 +6,7 @@ asked. What's tested here is the wiring: button -> menu -> request to the daemon
 """
 
 import importlib
+import os
 import sys
 import types
 
@@ -72,6 +73,17 @@ def _pulsar(app, *botones):
             evento = types.SimpleNamespace(type=inputmap.JOY_BUTTON_DOWN,
                                            button=codigos[boton])
         app.acciones(evento)
+
+
+def test_el_panel_no_abre_el_dispositivo_de_audio(monkeypatch):
+    # pygame.init() opens the audio device (PipeWire on the console) and the
+    # panel never plays a sound: it costed ~5 % of a core (measured on the
+    # console, 2026-11-29: 6.7 % with the device, 1.7 % without)
+    monkeypatch.setitem(sys.modules, "pygame", types.ModuleType("pygame"))
+    monkeypatch.delitem(sys.modules, "ui", raising=False)
+    monkeypatch.delenv("SDL_AUDIODRIVER", raising=False)
+    importlib.import_module("ui")
+    assert os.environ["SDL_AUDIODRIVER"] == "dummy"
 
 
 def test_a_en_el_inicio_enciende_el_stream(app):

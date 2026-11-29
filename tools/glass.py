@@ -538,8 +538,12 @@ def _cpu(ruta):
     if not m:
         return ""
     med = lambda k: statistics.median(x.get(k, 0) for x in m)  # noqa: E731
-    return "CPU: console %.0f%% of 400 | emulator %.0f%% | encoder %.0f%% | ref %.0f%%" % (
-        med("consola"), med("emulador"), med("encoder"), med("referencia"))
+    # the panel is only there if it was running (it is optional)
+    extra = ""
+    if any("panel" in x for x in m):
+        extra += " | panel %.0f%%" % med("panel")
+    return ("CPU: console %.0f%% of 400 | emulator %.0f%% | encoder %.0f%% | ref %.0f%%%s"
+            % (med("consola"), med("emulador"), med("encoder"), med("referencia"), extra))
 
 
 def latencia(t_pc, t_consola, offset):
