@@ -25,7 +25,7 @@ DOMAIN = "screenstream"
 LOCALE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "locale")
 
 DEFAULT = "en"
-SUPPORTED = ("en", "es-419", "pt-BR", "fr")
+SUPPORTED = ("en", "es-419", "pt-BR", "fr", "it", "de", "ru")
 
 # Each language named in its own language (in the picker the user finds their
 # own even if the panel is in one they don't understand).
@@ -34,20 +34,26 @@ NAMES = {
     "es-419": "Español (Latinoamérica)",
     "pt-BR": "Português (Brasil)",
     "fr": "Français",
+    "it": "Italiano",
+    "de": "Deutsch",
+    "ru": "Русский",
 }
 
 # Without the variant: for "Automatic (Español)" (no nested parentheses).
 SHORT_NAMES = {"en": "English", "es-419": "Español", "pt-BR": "Português",
-               "fr": "Français"}
+               "fr": "Français", "it": "Italiano", "de": "Deutsch", "ru": "Русский"}
 
 # BCP 47 tag -> gettext catalog directory. English is the msgids themselves.
-_CATALOGO = {"es-419": "es_419", "pt-BR": "pt_BR", "fr": "fr"}
+_CATALOGO = {"es-419": "es_419", "pt-BR": "pt_BR", "fr": "fr", "it": "it", "de": "de",
+             "ru": "ru"}
 
 # Decimal separator according to CLDR.
-_DECIMAL = {"en": ".", "es-419": ".", "pt-BR": ",", "fr": ","}
+_DECIMAL = {"en": ".", "es-419": ".", "pt-BR": ",", "fr": ",", "it": ",", "de": ",",
+            "ru": ","}
 
 # Any variant of a language goes to the only translation of that language.
-_POR_IDIOMA = {"en": "en", "es": "es-419", "pt": "pt-BR", "fr": "fr"}
+_POR_IDIOMA = {"en": "en", "es": "es-419", "pt": "pt-BR", "fr": "fr", "it": "it",
+               "de": "de", "ru": "ru"}
 
 # Where KNULLI (and Batocera, which it derives from) stores the system language.
 SYSTEM_CONF = ("/userdata/system/knulli.conf", "/userdata/system/batocera.conf")

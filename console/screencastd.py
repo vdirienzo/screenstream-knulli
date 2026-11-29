@@ -57,7 +57,31 @@ def siguiente_espera(indice, duracion, estable=STABLE_RUN):
         indice = 0
     return BACKOFF[min(indice, len(BACKOFF) - 1)], indice + 1
 # claves de config que cambian el flujo de video: cambiarlas reinicia ffmpeg
-STREAM_KEYS = ("mode", "target", "port", "fps", "gop", "preset")
+STREAM_KEYS = ("mode", "target", "port", "fps", "gop", "preset", "audio")
+
+# The game's sound: the monitor of PipeWire's default output (what the speaker or
+# the HDMI is playing, whichever is in use), through its PulseAudio server.
+#   -fragment_size 3840: 20 ms of 48 kHz stereo s16. By default PipeWire hands the
+#     recording over in big blocks, and the muxer would hold the picture back
+#     waiting for the sound.
+#   -isync 0: ffmpeg puts each input at zero on its own, and PipeWire starts a
+#     moment after the screen: the sound came out "behind" by that difference and
+#     ffmpeg 7 held the picture back to keep them together (measured with Aliens:
+#     0.85 s and 1.7 fps). Both are wall-clock times: this aligns the sound with
+#     input 0, the screen (0 duplicated frames instead of ~100 in 8 s).
+#   -use_wallclock_as_timestamps 1: each block stamped with the instant it's read,
+#     like the screen. The pulse input subtracts the latency PipeWire reports for
+#     the monitor (~0.4 s: what's left until the speaker plays it, not how old the
+#     sound is) and the picture waited for it (measured: 0.46 s instead of 0.07 s).
+AUDIO_INPUT = ["-isync", "0", "-f", "pulse", "-use_wallclock_as_timestamps", "1",
+               "-fragment_size", "3840", "-i", "@DEFAULT_MONITOR@"]
+# Opus: the codec with the least delay (5-20 ms; AAC adds ~50 ms), and the one
+# WebRTC uses. lowdelay: the music mode only, without the speech look-ahead.
+# -vbr off: constant 240-byte packets every 20 ms. In silence VBR makes packets of
+# a few bytes, and the TS muxer gathers small ones for up to 100 ms (measured: the
+# sound arrived 88 ms after the picture of the same instant, and VLC took it as late).
+AUDIO_CODEC = ["-c:a", "libopus", "-b:a", "96k", "-vbr", "off", "-application", "lowdelay",
+               "-frame_duration", "20"]
 
 
 def _pid_alive(pid):
@@ -103,6 +127,8 @@ def build_command(cfg, progress_path=PROGRESS_PATH, tuning=None, sdp_path=SDP_PA
     gop = int(cfg["gop"])
     port = int(cfg["port"])
     mode = cfg["mode"]
+    # TCP sends raw H.264: there's nowhere to put the sound
+    audio = bool(cfg.get("audio")) and mode != "tcp"
 
     # Timestamps from the capture clock. Before, setpts=N/fps stamped each
     # frame 1/fps after the previous one, however long it actually took: in
@@ -131,6 +157,8 @@ def build_command(cfg, progress_path=PROGRESS_PATH, tuning=None, sdp_path=SDP_PA
         "ffmpeg", "-hide_banner", "-loglevel", "warning",
     ] + entrada + [
         "-f", "fbdev", "-framerate", str(fps), "-i", "/dev/fb0",
+    ] + (AUDIO_INPUT + ["-map", "0:v"] + ([] if mode == "rtp" else ["-map", "1:a"])
+         if audio else []) + [
         "-vf", filt,
         "-c:v", "libx264", "-preset", str(cfg["preset"]),
         "-tune", "zerolatency", "-bf", "0", "-g", str(gop), "-r", str(fps),
@@ -161,7 +189,18 @@ def build_command(cfg, progress_path=PROGRESS_PATH, tuning=None, sdp_path=SDP_PA
     # stable). mpv/ffplay in low latency don't change.
     # Over HTTP (TCP) VLC is stable with 0 (0.324 s) and 0.2 only adds delay (0.546 s).
     def mpegts(muxdelay):
-        return ["-muxdelay", muxdelay, "-f", "mpegts", "-mpegts_flags", "+initial_discontinuity"]
+        sonido = []
+        if audio:
+            # the muxer interleaves by timestamp: it never holds a frame more than
+            # 100 ms waiting for the sound (by default, up to 10 s)
+            sonido = AUDIO_CODEC + ["-max_interleave_delta", "100000",
+                                    # each Opus packet in its own PES, as soon as it's
+                                    # encoded: by default the TS muxer gathers ~2.9 KB of
+                                    # audio, and the sound arrived 88 ms after the picture
+                                    # of the same instant (VLC took it as late)
+                                    "-pes_payload_size", "0"]
+        return sonido + ["-muxdelay", muxdelay, "-f", "mpegts",
+                         "-mpegts_flags", "+initial_discontinuity"]
     if mode == "udp":
         cmd += mpegts("0.2") + ["udp://%s:%d?pkt_size=1316&flush_packets=1" % (cfg["target"], port)]
     elif mode == "http":
@@ -174,6 +213,13 @@ def build_command(cfg, progress_path=PROGRESS_PATH, tuning=None, sdp_path=SDP_PA
         # lowest delay with mpv/ffplay. 1200 bytes fit in any MTU.
         cmd += ["-muxdelay", "0", "-f", "rtp", "-sdp_file", sdp_path,
                 "rtp://%s:%d?pkt_size=1200" % (cfg["target"], port)]
+        if audio:
+            # RTP carries one stream per session: the sound goes in a second
+            # output, two ports up (the next one is the video's RTCP), and the
+            # same SDP describes both
+            cmd += ["-map", "1:a"] + AUDIO_CODEC + [
+                "-muxdelay", "0", "-f", "rtp",
+                "rtp://%s:%d?pkt_size=1200" % (cfg["target"], port + 2)]
     else:
         raise ValueError("modo desconocido: %r" % (mode,))
     return cmd
@@ -292,6 +338,7 @@ class Daemon:
                 "preset": self.cfg["preset"],
                 "swap_ab": self.cfg["swap_ab"],
                 "language": self.cfg["language"],
+                "audio": self.cfg["audio"],
                 "bitrate_kbps": m.get("bitrate_kbps", 0.0),
                 "fps_measured": m.get("fps", 0.0),
                 "frame": m.get("frame", 0),

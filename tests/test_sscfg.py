@@ -154,3 +154,21 @@ def test_la_prioridad_del_encoder_va_de_menos_20_a_19():
 def test_por_defecto_el_encoder_no_le_quita_cpu_al_juego():
     # measured under load: raising the priority didn't improve the latency
     assert sscfg.DEFAULT_CONFIG["encoder_nice"] == 0
+
+
+def test_el_audio_viene_apagado():
+    # with sound the player syncs the picture to it and adds delay: it's opt-in
+    assert sscfg.DEFAULT_CONFIG["audio"] is False
+    cfg, errs = sscfg.validate({"audio": True})
+    assert errs == [] and cfg["audio"] is True
+
+
+def test_el_audio_tiene_que_ser_booleano():
+    cfg, errs = sscfg.validate({"audio": "si"})
+    assert cfg["audio"] is False and len(errs) == 1
+
+
+def test_una_config_sin_audio_no_es_un_error():
+    # the files saved before the option existed don't have the key
+    cfg, errs = sscfg.validate({"version": 2, "mode": "udp"})
+    assert errs == [] and cfg["audio"] is False

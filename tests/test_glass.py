@@ -225,3 +225,11 @@ def test_las_miniaturas_son_de_64x48():
     # 32x24 (20x20 px blocks) averaged away the small sprites: adjacent frames of the game
     # came out the same and many didn't match
     assert (glass.MINI_W, glass.MINI_H) == (64, 48)
+
+
+def test_el_sdp_del_medidor_incluye_el_sonido_si_la_consola_lo_envia():
+    # if the console sends sound (RTP: a second session), the player has to see it
+    # in the SDP, as with the console's own stream.sdp
+    assert "--audio" not in glass.sdp_argv("10.0.0.2", 8008, audio=False)
+    argv = glass.sdp_argv("10.0.0.2", 8008, audio=True)
+    assert argv[-1] == "--audio" and "--print-sdp" in argv and "8008" in argv

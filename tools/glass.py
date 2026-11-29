@@ -148,6 +148,14 @@ def parse_receptor(spec):
     return spec, base, extra
 
 
+def sdp_argv(host, port, audio=False):
+    """watch.sh line that prints the SDP of the console's RTP stream (with the sound
+    session if the console sends it)."""
+    argv = ["bash", os.path.join(AQUI, "watch.sh"), "--mode", "rtp", "--host", host,
+            "--port", str(port), "--print-sdp"]
+    return argv + (["--audio"] if audio else [])
+
+
 def aplicar_variante(argv, cambios):
     """An encoder variant: {option: value} replaces the value, None removes the option,
     and a new one goes in before the output (the last argument)."""
@@ -653,8 +661,7 @@ def sesion_juego(a, rxs, trabajo):
             sdp = os.path.join(VLC_DIR, "stream.sdp")
             os.makedirs(VLC_DIR, exist_ok=True)
             with open(sdp, "w") as fh:
-                fh.write(subprocess.run(["bash", os.path.join(AQUI, "watch.sh"), "--mode", "rtp",
-                                         "--host", a.host, "--port", str(port), "--print-sdp"],
+                fh.write(subprocess.run(sdp_argv(a.host, port, bool(estado.get("audio"))),
                                         capture_output=True, text=True).stdout)
             url = bench.receiver_url(mode, a.host, port, sdp)
             for spec in rxs:

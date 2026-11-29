@@ -22,7 +22,8 @@ import vistas
 
 CONSOLE = os.path.join(vistas.RAIZ, "console")
 POT = os.path.join(vistas.LOCALE_SRC, "screenstream.pot")
-CATALOGOS = {"es-419": "es_419.po", "pt-BR": "pt_BR.po", "fr": "fr.po"}
+CATALOGOS = {"es-419": "es_419.po", "pt-BR": "pt_BR.po", "fr": "fr.po",
+             "it": "it.po", "de": "de.po", "ru": "ru.po"}
 
 
 def _marcados_en_el_codigo():

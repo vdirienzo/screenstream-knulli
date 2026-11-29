@@ -38,6 +38,9 @@ DEFAULT_CONFIG = {
     # Measured with 3 cores busy: raising it didn't improve the latency
     # (0.345 / 0.438 / 0.451 s with 0 / -5 / -10). Default 0: the game keeps its CPU.
     "encoder_nice": 0,
+    # also send the game's sound. Opt-in: the player syncs the picture to the
+    # sound and keeps a bigger buffer for it (more delay); TCP never carries it.
+    "audio": False,
 }
 
 MODES = ("udp", "http", "tcp", "rtp")
@@ -47,7 +50,7 @@ FPS_RANGE = (5, 60)
 GOP_RANGE = (1, 60)
 NICE_RANGE = (-20, 19)
 # los mismos que i18n.SUPPORTED, mas "auto" (un test lo comprueba)
-LANGUAGES = ("auto", "en", "es-419", "pt-BR", "fr")
+LANGUAGES = ("auto", "en", "es-419", "pt-BR", "fr", "it", "de", "ru")
 
 
 def _is_int(value):
@@ -149,6 +152,12 @@ def validate(cfg):
         errors.append("encoder_nice invalido: %r" % (nice,))
         nice = out["encoder_nice"]
     out["encoder_nice"] = nice
+
+    audio = cfg.get("audio", out["audio"])
+    if not isinstance(audio, bool):
+        errors.append("audio no es booleano: %r" % (audio,))
+        audio = out["audio"]
+    out["audio"] = audio
 
     language = cfg.get("language", out["language"])
     if language not in LANGUAGES:

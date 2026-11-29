@@ -213,3 +213,80 @@ def test_sin_mpegts_no_hay_retraso_de_mux():
     for mode in ("tcp", "rtp"):
         cmd = screencastd.build_command(_cfg(mode=mode), "/tmp/p.txt", sdp_path="/tmp/s.sdp")
         assert cmd[cmd.index("-muxdelay") + 1] == "0", mode
+
+
+# --- audio -------------------------------------------------------------------
+# The game's sound comes from the monitor of PipeWire's default output (what the
+# console's speaker or HDMI is playing), in Opus: the codec with the least delay.
+
+
+def test_sin_audio_el_comando_no_cambia():
+    sin = screencastd.build_command(_cfg(), "/tmp/p.txt")
+    assert sin == screencastd.build_command(_cfg(audio=False), "/tmp/p.txt")
+    assert "pulse" not in sin and "-c:a" not in sin
+
+
+@pytest.mark.parametrize("mode", ["udp", "http"])
+def test_con_audio_captura_el_monitor_y_lo_codifica_en_opus(mode):
+    cmd = screencastd.build_command(_cfg(mode=mode, audio=True), "/tmp/p.txt")
+    i = cmd.index("pulse")
+    assert cmd[i - 1] == "-f" and cmd[cmd.index("-i", i) + 1] == "@DEFAULT_MONITOR@"
+    # 20 ms fragments: by default PipeWire hands the recording over in big blocks
+    # and the muxer would hold the picture back waiting for the sound
+    assert cmd[cmd.index("-fragment_size") + 1] == "3840"
+    assert cmd[cmd.index("-c:a") + 1] == "libopus"
+    assert cmd[cmd.index("-application") + 1] == "lowdelay"
+    assert ["-map", "0:v", "-map", "1:a"] == cmd[cmd.index("-map"):cmd.index("-map") + 4]
+    # the muxer never holds a frame more than 100 ms waiting for sound
+    assert cmd[cmd.index("-max_interleave_delta") + 1] == "100000"
+    # each Opus packet in its own PES, as soon as it's encoded: by default the TS
+    # muxer gathers ~2.9 KB of audio (measured on the PC: the sound arrived 88 ms
+    # later than the picture of the same instant, and VLC took it as late)
+    assert cmd[cmd.index("-pes_payload_size") + 1] == "0"
+    # constant 240-byte packets: in silence VBR Opus makes packets of a few bytes and
+    # the muxer gathers them again (up to 100 ms)
+    assert cmd[cmd.index("-vbr") + 1] == "off"
+    # the screen is still input 0, with the capture clock
+    assert cmd.index("fbdev") < i
+
+
+@pytest.mark.parametrize("mode", ["udp", "http", "rtp"])
+def test_el_sonido_se_alinea_con_la_pantalla(mode):
+    # ffmpeg puts each input at zero on its own, and PipeWire starts a moment after
+    # the screen: the sound came out "behind" by that difference and ffmpeg 7 held the
+    # picture back to keep them together (measured with Aliens: 0.85 s and 1.7 fps; on
+    # a static screen ~100 duplicated frames in 8 s). Both are wall-clock times: -isync 0
+    # aligns the sound with the screen (0 duplicated).
+    cmd = screencastd.build_command(_cfg(mode=mode, audio=True), "/tmp/p.txt", sdp_path="/tmp/s.sdp")
+    i = cmd.index("pulse")
+    assert cmd[i - 3:i - 1] == ["-isync", "0"]
+    # and stamped with the instant it's read, like the screen: the pulse input
+    # subtracts the latency PipeWire reports for the monitor (~0.4 s, which is what's
+    # left until the speaker plays it, not how old the sound is) and the picture
+    # waited for it (measured: 0.46 s instead of 0.07 s)
+    entrada = cmd[i:cmd.index("-i", i)]
+    assert entrada[entrada.index("-use_wallclock_as_timestamps") + 1] == "1"
+
+
+def test_con_audio_el_rtp_va_por_otro_puerto_en_el_mismo_sdp():
+    cmd = screencastd.build_command(_cfg(mode="rtp", audio=True), "/tmp/p.txt",
+                                    sdp_path="/tmp/s.sdp")
+    salidas = [x for x in cmd if x.startswith("rtp://")]
+    assert salidas == ["rtp://10.0.0.5:8008?pkt_size=1200", "rtp://10.0.0.5:8010?pkt_size=1200"]
+    # RTP carries one stream per session: the video, then the audio with its encoder
+    video, audio = cmd.index(salidas[0]), cmd.index(salidas[1])
+    assert cmd.index("libx264") < video < cmd.index("libopus") < audio
+    # and each session has only its stream (the RTP muxer refuses two)
+    assert [cmd[i + 1] for i, x in enumerate(cmd[:video]) if x == "-map"] == ["0:v"]
+    assert [cmd[i + 1] for i, x in enumerate(cmd) if x == "-map" and i > video] == ["1:a"]
+    assert cmd.count("-sdp_file") == 1
+
+
+def test_en_tcp_no_hay_audio():
+    # TCP sends raw H.264: there's nowhere to put the sound
+    cmd = screencastd.build_command(_cfg(mode="tcp", audio=True), "/tmp/p.txt")
+    assert "pulse" not in cmd and "-c:a" not in cmd
+
+
+def test_el_audio_reinicia_el_stream_y_se_informa():
+    assert "audio" in screencastd.STREAM_KEYS

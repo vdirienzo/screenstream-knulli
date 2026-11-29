@@ -95,7 +95,7 @@ def test_start_desde_un_submenu_vuelve_al_inicio():
 
 def test_select_abre_la_ayuda():
     nav, _ = _nav("help")
-    assert _vista(nav)["screen"] == "help"
+    assert _vista(nav)["title"] == "How to watch"
     nav.handle("back", STATUS, ())
     assert _vista(nav)["screen"] == "home"
 
@@ -262,7 +262,7 @@ def test_elegir_el_idioma():
     nav.handle("accept", STATUS, ())
     etiquetas = [f["label"] for f in _vista(nav)["rows"]]
     assert etiquetas == ["Automatic (English)", "English", "Español (Latinoamérica)",
-                         "Português (Brasil)", "Français"]
+                         "Português (Brasil)", "Français", "Italiano", "Deutsch", "Русский"]
     for _ in range(4):
         nav.handle("down", STATUS, ())
     assert nav.handle("accept", STATUS, ()) == [("set", {"language": "fr"})]
@@ -415,11 +415,143 @@ def test_el_aviso_de_la_app_se_traduce_al_dibujar():
 
 
 def test_la_ayuda_explica_el_cortafuegos_en_udp():
-    nav, _ = _nav("help")
+    nav, _ = _guia("If nothing arrives")
     textos = " ".join(_textos(_vista(nav)))
-    assert "udp://@:8008" in textos
-    assert "firewall" in textos
-    assert "8008" in textos
+    assert "firewall" in textos and "UDP port 8008" in textos
+    assert "echo x | nc -u -w1 192.168.100.212 8007" in textos
+
+
+# --- how to watch: one guide per app ----------------------------------------------
+# What a user needs is the steps for the app they have, not a list of URLs: mpv
+# is the one with the least delay, VLC the best known, and on a TV or phone it's VLC
+# or Kodi. The steps follow the console's mode (and its sound).
+
+AYUDAS = ["mpv on a PC", "VLC on a PC", "A TV or phone", "If nothing arrives"]
+
+
+def _guia(nombre, status=None):
+    nav, _ = _nav("help", status=status)
+    _ir_a(nav, nombre, status)
+    return nav, nav.handle("accept", status or STATUS, ())
+
+
+def test_la_ayuda_es_una_lista_de_aplicaciones():
+    vista = _vista(_nav("help")[0])
+    assert vista["screen"] == "list" and vista["title"] == "How to watch"
+    assert [f["label"] for f in vista["rows"]] == AYUDAS
+    assert vista["description"]          # what each one is, in a line
+
+
+def test_mpv_en_udp_con_su_linea_de_baja_latencia():
+    nav, _ = _guia("mpv on a PC")
+    vista = _vista(nav)
+    assert vista["screen"] == "help" and vista["title"] == "mpv on a PC"
+    codigo = [p["text"] for p in vista["steps"] if p["style"] == "code"]
+    assert "mpv --profile=low-latency --untimed udp://@:8008" in codigo
+    assert "tools/watch.sh --mode udp" in codigo
+
+
+def test_mpv_con_sonido_no_usa_untimed():
+    # mpv's manual: --untimed breaks a stream with audio
+    status = dict(STATUS, audio=True)
+    nav, _ = _guia("mpv on a PC", status)
+    codigo = [p["text"] for p in _vista(nav, status)["steps"] if p["style"] == "code"]
+    assert "mpv --profile=low-latency udp://@:8008" in codigo
+    assert "tools/watch.sh --mode udp --audio" in codigo
+
+
+def test_mpv_en_http_abre_el_enlace_de_la_consola():
+    status = dict(STATUS, mode="http")
+    nav, _ = _guia("mpv on a PC", status)
+    codigo = [p["text"] for p in _vista(nav, status)["steps"] if p["style"] == "code"]
+    assert "mpv --profile=low-latency --untimed http://192.168.100.212:8008/stream.ts" in codigo
+    assert "tools/watch.sh --mode http --host 192.168.100.212" in codigo
+
+
+def test_vlc_con_la_cache_de_cada_modo():
+    nav, _ = _guia("VLC on a PC")
+    textos = " ".join(_textos(_vista(nav)))
+    assert "udp://@:8008" in textos and "60 ms" in textos
+    assert "Clock jitter" in textos
+    http = dict(STATUS, mode="http")
+    nav, _ = _guia("VLC on a PC", http)
+    assert "100 ms" in " ".join(_textos(_vista(nav, http)))
+
+
+def test_en_la_tele_el_enlace_y_la_cache():
+    http = dict(STATUS, mode="http")
+    nav, _ = _guia("A TV or phone", http)
+    textos = " ".join(_textos(_vista(nav, http)))
+    assert "http://192.168.100.212:8008/stream.ts" in textos and "100 ms" in textos
+    assert "Kodi" in textos
+
+
+def test_si_no_llega_nada_en_rtp_nombra_los_puertos():
+    # RTP: the video's RTCP on the next port, and with sound its own pair of ports
+    rtp = dict(STATUS, mode="rtp")
+    nav, _ = _guia("If nothing arrives", rtp)
+    assert "UDP ports 8008-8009" in " ".join(_textos(_vista(nav, rtp)))
+    rtp_audio = dict(rtp, audio=True)
+    nav, _ = _guia("If nothing arrives", rtp_audio)
+    assert "UDP ports 8008-8011" in " ".join(_textos(_vista(nav, rtp_audio)))
+
+
+def test_en_http_si_no_llega_nada_un_solo_dispositivo():
+    http = dict(STATUS, mode="http")
+    nav, _ = _guia("If nothing arrives", http)
+    textos = " ".join(_textos(_vista(nav, http)))
+    assert "Only one device" in textos and "firewall" not in textos
+
+
+def test_los_pasos_van_numerados():
+    nav, _ = _guia("VLC on a PC")
+    texto = [p["text"] for p in _vista(nav)["steps"] if p["style"] == "text"]
+    assert texto[0].startswith("1. ") and texto[1].startswith("2. ")
+
+
+def test_de_una_guia_se_vuelve_a_la_lista_y_luego_al_inicio():
+    nav, _ = _guia("VLC on a PC")
+    nav.handle("back", STATUS, ())
+    assert _vista(nav)["title"] == "How to watch"
+    nav.handle("back", STATUS, ())
+    assert _vista(nav)["screen"] == "home"
+
+
+def test_el_inicio_nombra_los_reproductores():
+    vista = _vista(menu.Nav())
+    assert vista["url_label"] == "Open in mpv or VLC"
+
+
+# --- the sound ------------------------------------------------------------------
+
+
+def test_la_fila_de_audio_dice_si_va_el_sonido():
+    filas = {f["label"]: f["value"] for f in _vista(_ajustes())["rows"]}
+    assert filas["Audio"] == "Off"
+    con = dict(STATUS, audio=True)
+    filas = {f["label"]: f["value"] for f in _vista(_ajustes(), con)["rows"]}
+    assert filas["Audio"] == "On"
+
+
+def test_encender_el_audio():
+    nav = _ajustes()
+    _ir_a(nav, "Audio")
+    nav.handle("accept", STATUS, ())
+    assert _focused(_vista(nav))["label"] == "Off"
+    assert _focused(_vista(nav))["current"]
+    nav.handle("down", STATUS, ())
+    assert nav.handle("accept", STATUS, ()) == [("set", {"audio": True})]
+
+
+def test_en_tcp_no_hay_sonido_y_se_explica():
+    tcp = dict(STATUS, mode="tcp")
+    nav = _ajustes()
+    _ir_a(nav, "Audio", tcp)
+    vista = _vista(nav, tcp)
+    fila = _focused(vista)
+    assert not fila["enabled"] and fila["value"] == "Picture only"
+    assert vista["description"] == menu.AUDIO_TCP
+    assert nav.handle("accept", tcp, ()) == [("notice", menu.AUDIO_TCP, {}, "info")]
 
 
 def test_cada_pantalla_dice_que_hace_cada_boton():
@@ -444,7 +576,7 @@ class _Pseudo:
 # in lowercase is NOT data: it would be an untranslated text.
 _DATOS = re.compile(
     r"^(ScreenStream|[0-9.]+|[0-9]+ kbps · [0-9]+ fps|[a-z]+://\S+|"
-    r"echo x \| nc .*|vlc --network-caching.*|A|B|START|SELECT|←→|↑↓)$")
+    r"echo x \| nc .*|mpv --.*|tools/watch\.sh .*|A|B|START|SELECT|←→|↑↓)$")
 
 
 def test_todo_texto_visible_pasa_por_el_traductor():
@@ -457,7 +589,9 @@ def test_todo_texto_visible_pasa_por_el_traductor():
         ("menu", "up", "accept", "down", "accept"),
         ("menu", "up", "accept", "down", "down", "accept"),
         ("menu", "up", "accept", "up", "accept"),
-        ("menu", "down", "accept", "up", "accept"), ("help",),
+        ("menu", "down", "accept", "up", "accept"), ("help",), ("help", "accept"),
+        ("help", "down", "accept"), ("help", "down", "down", "accept"), ("help", "up", "accept"),
+        ("menu", "down", "down", "down", "down", "accept"),
     ]
     estados = [STATUS, dict(STATUS, state="on", bitrate_kbps=900, fps_measured=25),
                dict(STATUS, state="error", error_code="no_target", target=""),
@@ -528,9 +662,8 @@ def test_en_rtp_el_inicio_dice_a_donde_envia():
 
 
 def test_la_ayuda_de_rtp_explica_el_sdp():
-    nav, _ = _nav("help", status=RTP)
+    nav, _ = _guia("mpv on a PC", RTP)
     textos = " ".join(_textos(_vista(nav, RTP)))
-    assert "stream.sdp" in textos
-    assert "firewall" in textos
     # mpv and ffplay can't open smb://: you have to copy the SDP, or use watch.sh
-    assert "Copy" in textos and "watch.sh" in textos
+    assert "stream.sdp" in textos and "protocol_whitelist" in textos
+    assert "Copy" in textos and "tools/watch.sh --mode rtp --host 192.168.100.212" in textos

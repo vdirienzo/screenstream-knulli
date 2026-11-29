@@ -6,14 +6,18 @@ Send your KNULLI handheld's screen to a TV, a monitor or a PC **over Wi-Fi**, in
 
 ![The Home screen on the console: streaming over RTP, with the address to open on the TV or PC](docs/console-ui.png)
 
-![The Settings screen: Connection, Destination, Quality, Language and Advanced](docs/console-settings.png)
+![The Settings screen: Connection, Destination, Quality, Audio, Language and Advanced](docs/console-settings.png)
 
-*Top: Home while streaming over RTP. Bottom: Settings.*
+![How to watch: the guide for mpv on a PC, with the exact command for the current connection](docs/console-help.png)
+
+*Top: Home while streaming over RTP. Middle: Settings. Bottom: one of the How to watch guides.*
 
 The handheld's only video output is HDMI, so a cable is always an option — but if the console sits
-on a shelf and the TV is across the room, this does the job without one. From the console's screen
-to the picture on a PC it takes **~0.14 s** over UDP with mpv and **~0.12 s** over RTP, measured
-on a static screen (see [Performance](#performance-what-was-measured-and-what-was-chosen)).
+on a shelf and the TV is across the room, this does the job without one. With a game running, a
+frame takes **~0.06 s** from the console's capture to the decoded picture on a PC; what you see on
+screen is **~0.15 s with mpv** and 0.20-0.27 s with a tuned VLC (see
+[Performance](#performance-what-was-measured-and-what-was-chosen)). The game's sound can go too
+(*Settings → Audio*, experimental), and the panel speaks seven languages.
 
 ---
 
@@ -28,6 +32,11 @@ connected), the actual bitrate and fps, and **the exact address to open on the T
 RTP, the path to `stream.sdp` in the console's shared folder). Below it: *Start/Stop streaming*
 (A toggles it), *Settings*, *How to watch* and *Exit*.
 
+**How to watch** (SELECT, from anywhere): one guide per app, with the exact command or link for
+the current connection and sound: *mpv on a PC* (the lowest delay), *VLC on a PC* (where its
+caching and clock settings are), *A TV or phone* (VLC for Android TV, Android or iPhone, or Kodi)
+and *If nothing arrives* (network, firewall ports, destination, announcing the PC).
+
 **Settings** (START from Home; START again goes back to Home):
 
 | Option | What it is |
@@ -35,7 +44,8 @@ RTP, the path to `stream.sdp` in the console's shared folder). Below it: *Start/
 | **Connection** | *Send to a device (UDP)*, the lowest delay; *Open from the TV (HTTP)*, works with any player; *TCP (advanced)*; or *RTP + SDP (advanced)*, the lowest delay with mpv or ffplay (see [the modes](#what-it-does)) |
 | **Destination** | UDP and RTP only: the TV or PC that receives the picture; a device that announced itself on the network, or an IP typed in with the D-pad |
 | **Quality** | *Smooth* (30 fps), *Balanced* (24 fps, leaves more CPU for the game) or *Light* (20 fps, for slow Wi-Fi or a demanding game) |
-| **Language** | automatic (KNULLI's) or English, Español (Latinoamérica), Português (Brasil), Français |
+| **Audio** | *Off* (default, picture only: the lowest delay) or *On* (**experimental**: the game's sound too, in Opus; players delay the picture to keep it in sync, see [With sound](#with-sound)). Not available with TCP, which carries raw H.264 only |
+| **Language** | automatic (KNULLI's) or English, Español (Latinoamérica), Português (Brasil), Français, Italiano, Deutsch, Русский |
 | **Advanced** | port (digit by digit), frames per second, keyframes (GOP) and *Restore recommended settings* (port 8008, 30 fps, the whole picture refreshed every 15 frames) |
 
 | Button | |
@@ -43,7 +53,7 @@ RTP, the path to `stream.sdp` in the console's shared folder). Below it: *Start/
 | **A** | select / confirm |
 | **B** | back without changing anything (on Home: exit to EmulationStation; **the stream keeps running**) |
 | **START** | open Settings (from Home) / go back to Home (from a menu) |
-| **SELECT** (or **FN**) | how to watch it on the TV |
+| **SELECT** (or **FN**) | how to watch it: a guide per app |
 | **Y** | diagnostics (frames, dup/drop, encoder restarts, uptime, gamepads, last button) |
 | **↑ ↓** | move through the list; in the editors, change the digit (port) or the number (IP) |
 | **← →** | in the editors, pick the digit (port) or the number (IP) |
@@ -51,12 +61,14 @@ RTP, the path to `stream.sdp` in the console's shared folder). Below it: *Start/
 
 ### Languages
 
-The panel is in **English** (default), **Latin American Spanish**, **Brazilian Portuguese** and
-**French**. It follows KNULLI's language (`system.language` in `/userdata/system/knulli.conf`) and
+The panel is in **English** (default), **Latin American Spanish**, **Brazilian Portuguese**,
+**French**, **Italian**, **German** and **Russian**. It follows KNULLI's language (`system.language` in `/userdata/system/knulli.conf`) and
 can be forced in *Settings → Language*. Translations are **gettext** catalogs
 (`console/locale/*.po`), editable with Poedit or Weblate; `tools/i18n-update.sh` regenerates the
 template after changing texts, and `python3 tools/preview.py <dir>` renders the main screens in
-every language to PNG, without the console.
+every language to PNG, without the console. The tests render every screen, in every state and
+language, with the console's own font (DejaVu, which has Cyrillic) and fail if a text does not
+fit in 640×480 or overlaps another: German and Russian run up to 40% longer than English.
 
 ---
 
@@ -98,8 +110,14 @@ have to be reassembled (risk of corruption). The metrics come from ffmpeg's own 
 - With UDP and RTP, a PC on the network can announce itself (UDP port 8007) and the console starts
   sending the stream to it.
 
-It is **video only**: audio keeps playing on the handheld. There is no remote control and no
-interaction with what you see on the TV.
+- **Sound** (*Settings → Audio*, off by default): the console records the monitor of PipeWire's
+  default output — whatever its speaker or HDMI is playing — and sends it in **Opus** (96 kbps,
+  20 ms frames, `lowdelay`), the codec with the least delay. It goes in the same MPEG-TS with UDP and
+  HTTP, and in a second RTP session two ports up with RTP (the same `stream.sdp` describes both).
+  TCP carries raw H.264 only. With sound on, the player syncs the picture to it: see
+  [the cost](#with-sound).
+
+There is no remote control and no interaction with what you see on the TV.
 
 ---
 
@@ -157,7 +175,7 @@ stays in `/userdata/roms/ports/gamelist.xml` until you remove it by hand.
 - **A** on *Start streaming* starts the stream (and on *Stop streaming*, stops it).
 - **B** goes back to EmulationStation. **The stream keeps running** (the daemon lives on its own).
 - The panel shows the real state, the bitrate, the fps and **the address the TV has to open**;
-  **SELECT** shows the steps for the chosen connection.
+  **SELECT** opens *How to watch*: a guide per app with the exact command for the chosen connection.
 
 See [The interface](#the-interface) for the details.
 
@@ -165,13 +183,15 @@ See [The interface](#the-interface) for the details.
 
 On a PC the quickest way is `tools/watch.sh`, which opens the player with its low-latency flags
 (the first one it finds: mpv, ffplay, VLC). It takes `--mode udp|http|tcp|rtp`, `--host`, `--port`,
-`--player` and `--print`:
+`--player`, `--print` and `--audio` (when the console sends sound: mpv without `--untimed`, and
+the RTP SDP with the Opus session):
 
 ```bash
 tools/watch.sh --mode udp --port 8008                      # mpv, ~0.16 s on screen
 tools/watch.sh --player ffplay --mode udp --port 8008      # ~0.18 s
 tools/watch.sh --mode rtp --host 192.168.100.212           # RTP + SDP, ~0.15 s on screen (fastest)
 tools/watch.sh --player vlc --mode http --print            # only prints the command
+tools/watch.sh --mode rtp --host 192.168.100.212 --audio   # with the game's sound
 ```
 
 By hand. Latency **as seen on the PC's screen** (`tools/glass.py`: the console paints its clock,
@@ -331,6 +351,26 @@ not directly comparable with the painted clock's table above; the comparisons be
   `--profile=low-latency --untimed` for a live source with no audio at a constant rate, which is
   this stream.
 
+### With sound
+
+Measured with Aliens running (2026-11-29), *Settings → Audio → On*:
+
+| Receiver | Without sound | With sound |
+|---|---|---|
+| ffmpeg, decoding only, UDP | 0.066 s | 0.37-0.49 s |
+| ffmpeg, RTP (the sound in its own session) | 0.056 s | 0.04 s ignoring the sound, 0.19 s syncing to it |
+| VLC, UDP or RTP, any caching | 0.20-0.27 s | could not show the picture (it lost almost every frame) |
+
+- **Fixed along the way.** ffmpeg puts each input at zero on its own, and PipeWire starts a moment
+  after the screen, so ffmpeg 7 held the picture back to keep them together (0.85 s, 1.7 fps).
+  `-isync 0` aligns them, since both use the system clock: 0 duplicated frames instead of ~100 in
+  8 s. And in silence VBR Opus makes tiny packets that the TS muxer gathered for up to 100 ms, so
+  the sound uses CBR, one packet per PES.
+- **Still open.** With a game running, every player that keeps picture and sound together delays
+  the picture. Neither the codec (Opus, AAC, MP2) nor VLC's caching made a difference, so the
+  option is **experimental and off by default**. The robust design is the one game-streaming
+  clients use (Moonlight): the sound in its own stream, played without syncing the picture to it.
+
 ### The HTTP/TCP delay, measured
 
 With a receiver that follows the timestamps (like a player) and connects 4 s after the stream
@@ -371,8 +411,8 @@ keyframe every 6 frames; with a game, see the next section.
 - **Reconnecting in HTTP/TCP**: ffmpeg exits whenever a player disconnects and the daemon
   restarts it. Its backoff used to grow 1, 4, 30, 30... s and never reset (reopening VLC could mean
   waiting 30 s); it now grows 1, 2, 4, 8, 30 s and starts over after a run longer than 10 s.
-- **The PC's firewall** must let the stream's UDP port in (with RTP also the next one, for RTCP),
-  e.g. `sudo ufw allow 8000:8010/udp`.
+- **The PC's firewall** must let the stream's UDP port in (with RTP also the next one, for RTCP,
+  and with sound the next two), e.g. `sudo ufw allow 8000:8011/udp`.
 
 To repeat the measurement (it stops EmulationStation for ~20 minutes and restores it):
 
@@ -406,6 +446,13 @@ SCREENSTREAM_PASS=linux python3 tools/bench.py       # the full session
 - Wi-Fi throughput is rarely the limit: TCP from the console to the PC gets 10-16 Mbps with power
   saving on and 27-28 Mbps without it, while the stream measured 2.5-3 Mbps on EmulationStation
   (more in a game with a lot of motion). If the Wi-Fi is tight, try the *Light* quality.
+
+**No sound on the PC or TV.**
+- Turn it on in *Settings → Audio* (it is off by default). TCP has no sound: use UDP, HTTP or RTP.
+- With RTP, open the console's `stream.sdp` (it describes the sound too) or use
+  `tools/watch.sh --mode rtp --audio`; the PC's firewall must let in ports 8008-8011.
+- mpv with `--untimed` breaks a stream with sound (its manual says so): leave the flag out, as the
+  panel's guide and `watch.sh --audio` do.
 
 **The console's screen looks different (or black) on the TV.**
 - Expected: the framebuffer is captured as-is, while the emulator keeps running on the console.
@@ -447,6 +494,9 @@ console/sswifi.py            Wi-Fi power saving (iw)
 console/i18n.py              languages (gettext) and console/locale/*.po
 install.sh / uninstall.sh    installation over SSH
 tools/watch.sh               opens mpv / ffplay / VLC with low latency
+tools/glass.py               latency on the PC's screen; --juego measures with a real game
+tools/glass_painter.py       paints the console's clock as a barcode (for glass.py)
+tools/glass_ref.py           per-frame thumbnails and CPU on the console (for glass.py --juego)
 tools/bench.py               latency bench v2 (measures the daemon's own command)
 tools/announce.sh            the client announces itself to the console
 tools/gamelist_entry.py      writes the Ports entry into gamelist.xml

@@ -32,6 +32,9 @@ ESTADOS = [
     dict(STATUS, mode="tcp", state="on", client=None, fps=27, gop=9),
     dict(STATUS, language="pt-BR", fps=24, gop=12),
     dict(STATUS, mode="rtp", state="on", bitrate_kbps=2600, fps_measured=30),
+    dict(STATUS, mode="rtp", audio=True),
+    dict(STATUS, mode="http", audio=True, state="on", client="192.168.100.215"),
+    dict(STATUS, audio=True, port=65535, console_ip="192.168.100.212"),
 ]
 
 CLIENTS = [{"ip": "192.168.100.%d" % n} for n in (50, 51, 52, 53, 54, 55, 56)]
@@ -50,8 +53,10 @@ RECORRIDOS = [
     ("menu", "down", "accept", "up", "accept"),             # IP editor
     ("menu", "down", "down", "accept"),                     # Quality
     ("menu", "down", "down", "accept", "down", "down"),
-    ("menu", "down", "down", "down", "accept"),             # Language
-    ("menu", "down", "down", "down", "accept", "down", "down", "down", "down"),
+    ("menu", "down", "down", "down", "accept"),             # Audio
+    ("menu", "down", "down", "down", "accept", "down"),
+    ("menu", "down", "down", "down", "down", "accept"),     # Language
+    ("menu", "down", "down", "down", "down", "accept") + ("down",) * 7,
     ("menu", "up", "accept"),                               # Advanced
     ("menu", "up", "accept", "down"), ("menu", "up", "accept", "down", "down"),
     ("menu", "up", "accept", "up"),
@@ -60,7 +65,12 @@ RECORRIDOS = [
     ("menu", "up", "accept", "down", "down", "accept"),     # Keyframes
     ("menu", "up", "accept", "up", "accept"),               # Restore
     ("menu", "up", "accept", "up", "accept", "down"),
-    ("help",),                                              # Help
+    ("help",),                                              # How to watch
+    ("help", "down"), ("help", "up"),
+    ("help", "accept"),                                     # mpv
+    ("help", "down", "accept"),                             # VLC
+    ("help", "down", "down", "accept"),                     # TV or phone
+    ("help", "up", "accept"),                               # if nothing arrives
 ]
 
 AVISOS = [None, ("Saved", {}), ("Use a port between {min} and {max}.",
