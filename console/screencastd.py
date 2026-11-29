@@ -82,6 +82,11 @@ AUDIO_INPUT = ["-isync", "0", "-f", "pulse", "-use_wallclock_as_timestamps", "1"
 # sound arrived 88 ms after the picture of the same instant, and VLC took it as late).
 AUDIO_CODEC = ["-c:a", "libopus", "-b:a", "96k", "-vbr", "off", "-application", "lowdelay",
                "-frame_duration", "20"]
+# How long the MPEG-TS muxer may hold a picture waiting for its sound (in
+# microseconds). It was 100 ms and the picture waited that long: the players
+# that sync picture and sound took it as late. 40 ms covers the audio of one
+# frame (an Opus packet is 20 ms) and the picture stops waiting.
+MAX_INTERLEAVE_DELTA = 40000
 
 
 def _pid_alive(pid):
@@ -192,8 +197,13 @@ def build_command(cfg, progress_path=PROGRESS_PATH, tuning=None, sdp_path=SDP_PA
         sonido = []
         if audio:
             # the muxer interleaves by timestamp: it never holds a frame more than
-            # 100 ms waiting for the sound (by default, up to 10 s)
-            sonido = AUDIO_CODEC + ["-max_interleave_delta", "100000",
+            # MAX_INTERLEAVE_DELTA waiting for the sound (by default, up to 10 s).
+            # It was 100 ms, and the picture waited that long. 40 ms is enough for
+            # the audio of a frame (an Opus packet is 20 ms) and the picture stops
+            # waiting. How much of the delay with sound is the muxer's and how much
+            # is the player's synchronisation: measured with a game, 0.37-0.49 s in
+            # UDP (0.19 s in RTP, where the sound is in its own session).
+            sonido = AUDIO_CODEC + ["-max_interleave_delta", str(MAX_INTERLEAVE_DELTA),
                                     # each Opus packet in its own PES, as soon as it's
                                     # encoded: by default the TS muxer gathers ~2.9 KB of
                                     # audio, and the sound arrived 88 ms after the picture

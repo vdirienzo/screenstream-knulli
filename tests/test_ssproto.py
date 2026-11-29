@@ -71,6 +71,31 @@ def test_build_command_repite_las_cabeceras():
     assert cmd[cmd.index("-x264opts") + 1] == "repeat-headers"
 
 
+def test_el_audio_entra_con_isync_cero():
+    # sin -isync 0 el muxador retiene la imagen esperando al sonido: medido
+    # en la consola, el video se queda 366 ms detrás del audio en el fichero
+    # (con -isync 0 quedan a 25 ms)
+    cmd = screencastd.build_command(_cfg(audio=True), "/tmp/p.txt")
+    assert "-isync" in cmd
+    assert cmd[cmd.index("-isync") + 1] == "0"
+
+
+def test_el_audio_no_sale_en_tcp():
+    # TCP lleva H.264 crudo: no hay donde poner el sonido
+    cmd = screencastd.build_command(_cfg(mode="tcp", audio=True), "/tmp/p.txt")
+    assert "@DEFAULT_MONITOR@" not in cmd
+    assert "-c:a" not in cmd
+
+
+def test_el_muxador_espera_poco_al_sonido():
+    # -max_interleave_delta: quanto tiempo puede el muxador retener un
+    # fotograma esperando el audio. Con 100 ms la imagen esperaba de más.
+    cmd = screencastd.build_command(_cfg(audio=True), "/tmp/p.txt")
+    assert "-max_interleave_delta" in cmd
+    espera = int(cmd[cmd.index("-max_interleave_delta") + 1])
+    assert espera <= 40000, "el muxador retiene la imagen hasta %d ms" % (espera,)
+
+
 def test_build_command_no_usa_el_filtro_realtime():
     # medido: quitarlo ahorra ~130 ms de latencia
     cmd = screencastd.build_command(_cfg(), "/tmp/p.txt")
@@ -237,8 +262,9 @@ def test_con_audio_captura_el_monitor_y_lo_codifica_en_opus(mode):
     assert cmd[cmd.index("-c:a") + 1] == "libopus"
     assert cmd[cmd.index("-application") + 1] == "lowdelay"
     assert ["-map", "0:v", "-map", "1:a"] == cmd[cmd.index("-map"):cmd.index("-map") + 4]
-    # the muxer never holds a frame more than 100 ms waiting for sound
-    assert cmd[cmd.index("-max_interleave_delta") + 1] == "100000"
+    # the muxer never holds a frame more than MAX_INTERLEAVE_DELTA waiting
+    # for the sound: it was 100 ms and the picture waited that long
+    assert cmd[cmd.index("-max_interleave_delta") + 1] == str(screencastd.MAX_INTERLEAVE_DELTA)
     # each Opus packet in its own PES, as soon as it's encoded: by default the TS
     # muxer gathers ~2.9 KB of audio (measured on the PC: the sound arrived 88 ms
     # later than the picture of the same instant, and VLC took it as late)
