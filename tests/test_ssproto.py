@@ -109,3 +109,41 @@ def test_el_lock_se_rechaza_por_segunda_vez(tmp_path):
     assert screencastd.acquire_lock(str(lock)) is True
     assert screencastd.acquire_lock(str(lock)) is False
 
+
+
+# --- timestamps from the capture clock -----------------------------------------
+# With setpts=N/fps each frame was stamped 1/fps after the previous one, however
+# long it actually took. In HTTP/TCP ffmpeg probes the framebuffer, waits for
+# the player and then catches up faster than real time: measured, 15.9 s of video
+# in 9.5 s after waiting 8 s. The player inherited the wait as delay.
+
+
+def _antes_de_la_entrada(cmd, opcion):
+    i = cmd.index(opcion)
+    return i < cmd.index("-i")
+
+
+def test_las_marcas_de_tiempo_son_las_de_captura():
+    cmd = screencastd.build_command(_cfg(), "/tmp/p.txt")
+    assert cmd[cmd.index("-fflags") + 1] == "+nobuffer"
+    assert cmd[cmd.index("-use_wallclock_as_timestamps") + 1] == "1"
+    assert _antes_de_la_entrada(cmd, "-fflags")
+    assert _antes_de_la_entrada(cmd, "-use_wallclock_as_timestamps")
+    assert cmd[cmd.index("-vf") + 1] == "fps=30,format=yuv420p"
+
+
+def test_mpegts_marca_la_discontinuidad_inicial():
+    # each change of setting restarts the encoder and the timestamps start over
+    # from zero: marked, the player resynchronizes instead of dropping frames
+    for mode in ("udp", "http"):
+        cmd = screencastd.build_command(_cfg(mode=mode), "/tmp/p.txt")
+        assert cmd[cmd.index("-mpegts_flags") + 1] == "+initial_discontinuity", mode
+    tcp = screencastd.build_command(_cfg(mode="tcp"), "/tmp/p.txt")
+    assert "-mpegts_flags" not in tcp
+
+
+def test_el_banco_puede_pedir_el_pipeline_antiguo():
+    cmd = screencastd.build_command(_cfg(), "/tmp/p.txt", tuning={"timestamps": "frames"})
+    assert cmd[cmd.index("-vf") + 1] == "settb=AVTB,setpts=N/30/TB,fps=30,format=yuv420p"
+    assert "-use_wallclock_as_timestamps" not in cmd
+    assert "-fflags" not in cmd

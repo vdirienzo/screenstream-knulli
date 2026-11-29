@@ -71,19 +71,42 @@ def release_lock(lock_path=LOCK_PATH):
         pass
 
 
-def build_command(cfg, progress_path=PROGRESS_PATH):
-    """Construye la linea de ffmpeg. Es una lista de argumentos: nunca se
-    pasa por un shell."""
+def build_command(cfg, progress_path=PROGRESS_PATH, tuning=None):
+    """Builds the ffmpeg line. It's a list of arguments: it never goes
+    through a shell.
+
+    tuning: only for the bench, to compare against the old pipeline
+    ({"timestamps": "frames"}). The daemon never passes it.
+    """
+    tuning = tuning or {}
     fps = int(cfg["fps"])
     gop = int(cfg["gop"])
     port = int(cfg["port"])
+    mode = cfg["mode"]
 
-    # Sin filtro `realtime`: el benchmark dio ~130 ms menos de latencia sin
-    # el y subio el fps real de 29,9 a 30,3.
-    filt = "settb=AVTB,setpts=N/%d/TB,fps=%d,format=yuv420p" % (fps, fps)
+    # Timestamps from the capture clock. Before, setpts=N/fps stamped each
+    # frame 1/fps after the previous one, however long it actually took: in
+    # HTTP/TCP ffmpeg probes the framebuffer, waits for the player and the
+    # capture catches up faster than real time (measured: 15.9 s of video in
+    # 9.5 s after waiting 8 s), and the player inherited the wait as delay.
+    # The same thing happened after any encoder stall (a heavy game).
+    #   -fflags +nobuffer: the frames read while probing are discarded (they
+    #     are stale by the time the player arrives).
+    #   -use_wallclock_as_timestamps 1: each frame carries the instant it
+    #     was captured.
+    #   fps=N: keeps a constant rate and discards the catch-up frames that
+    #     fall into the same slot.
+    # No `realtime` filter: the bench gave ~130 ms less latency without it.
+    if tuning.get("timestamps") == "frames":
+        entrada = []
+        filt = "settb=AVTB,setpts=N/%d/TB,fps=%d,format=yuv420p" % (fps, fps)
+    else:
+        entrada = ["-fflags", "+nobuffer", "-use_wallclock_as_timestamps", "1"]
+        filt = "fps=%d,format=yuv420p" % fps
 
     cmd = [
         "ffmpeg", "-hide_banner", "-loglevel", "warning",
+    ] + entrada + [
         "-f", "fbdev", "-framerate", str(fps), "-i", "/dev/fb0",
         "-vf", filt,
         "-c:v", "libx264", "-preset", str(cfg["preset"]),
@@ -96,13 +119,14 @@ def build_command(cfg, progress_path=PROGRESS_PATH):
         "-progress", str(progress_path),
     ]
 
-    mode = cfg["mode"]
+    # Each change of setting restarts the encoder and the timestamps start
+    # over from zero while the player keeps playing: the discontinuity is marked
+    # in the first packets so that it resynchronizes instead of taking them as late.
+    mpegts = ["-f", "mpegts", "-mpegts_flags", "+initial_discontinuity"]
     if mode == "udp":
-        cmd += ["-f", "mpegts",
-                "udp://%s:%d?pkt_size=1316&flush_packets=1" % (cfg["target"], port)]
+        cmd += mpegts + ["udp://%s:%d?pkt_size=1316&flush_packets=1" % (cfg["target"], port)]
     elif mode == "http":
-        cmd += ["-listen", "1", "-f", "mpegts",
-                "http://0.0.0.0:%d/stream.ts" % port]
+        cmd += ["-listen", "1"] + mpegts + ["http://0.0.0.0:%d/stream.ts" % port]
     elif mode == "tcp":
         cmd += ["-listen", "1", "-f", "h264",
                 "tcp://0.0.0.0:%d?listen=1" % port]
