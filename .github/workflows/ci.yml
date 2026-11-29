@@ -37,11 +37,12 @@ jobs:
       # Pinned on purpose: ruff changes its default rule set between versions.
       # The rule set that runs is the one in pyproject.toml, but a new rule
       # inside a selected group could still appear, so the version is fixed.
+      # (v4.1.0 is the latest tag: there is no floating "v4" yet.)
       - name: Run ruff
-        uses: astral-sh/ruff-action@v4
+        uses: astral-sh/ruff-action@v4.1.0
         with:
           src: console tools tests
-          version: "0.16.4"
+          version: "0.17.6"
 
   test:
     name: Test (Python ${{ matrix.python-version }})
@@ -82,20 +83,22 @@ jobs:
 
       # A skip is a failure: this plugin turns pytest.skip() into a failed
       # test, so the CI can never go green with the important checks missing.
+      # (wrapper=True is the current pluggy style: hookwrapper=True is the
+      # old one and pytest 10 would remove it.)
       - name: Prepare the "no skips allowed" check
         run: |
           mkdir -p "$RUNNER_TEMP/ci"
           cat > "$RUNNER_TEMP/ci/no_skips.py" <<'PY'
           import pytest
 
-          @pytest.hookimpl(hookwrapper=True)
+          @pytest.hookimpl(wrapper=True)
           def pytest_runtest_makereport(item, call):
-              outcome = yield
-              report = outcome.get_result()
+              report = yield
               if report.skipped:
                   report.outcome = "failed"
                   reason = getattr(report, "longrepr", "") or "no reason given"
                   report.longrepr = "SKIPPED, but the CI does not allow skips: %s" % (reason,)
+              return report
           PY
 
       # The suite must measure with the real font and validate the catalogs

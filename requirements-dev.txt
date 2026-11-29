@@ -8,8 +8,10 @@
 #             tools/glass.py reads the frames as images
 #   numpy   - tools/glass.py compares the thumbnails with numpy
 #
-# The versions are ranges on purpose: the CI runs on Python 3.11, 3.12 and
-# 3.15 and pip picks the newest wheel that fits each of them.
-pytest>=8.4
-pillow>=11
-numpy>=2.0
+# The versions are ranges on purpose, with a ceiling: the CI runs on Python
+# 3.11, 3.12 and 3.15 and pip picks the newest wheel that fits each of them.
+# The ceilings keep a new major version from turning the CI red without
+# anybody touching the repository.
+pytest>=8.4,<10
+pillow>=11,<14
+numpy>=2.0,<3
