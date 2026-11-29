@@ -231,3 +231,107 @@ def test_unsuscribir_saca_el_cliente(daemon):
     assert len(daemon._subscribers) == 1
     daemon._desuscribir(a)
     assert len(daemon._subscribers) == 0
+
+
+# --- varios valores de una vez: un solo reinicio -----------------------------
+# El preset de calidad cambia fps y gop juntos. Con dos set seguidos, el
+# encoder se reiniciaba dos veces (dos cortes en la TV).
+
+
+def test_set_de_varios_valores_reinicia_una_sola_vez(daemon):
+    daemon.start()
+    r = daemon.set_many({"fps": 24, "gop": 10})
+    assert r["ok"]
+    assert len(daemon.arrancados) == 2, "dos claves cambiadas, un solo reinicio"
+    assert daemon.status()["fps"] == 24
+    assert daemon.status()["gop"] == 10
+
+
+def test_set_de_varios_valores_es_todo_o_nada(daemon):
+    r = daemon.set_many({"fps": 24, "gop": 999})
+    assert not r["ok"]
+    assert daemon.status()["fps"] == 30, "un valor invalido no deja la config a medias"
+
+
+def test_poner_el_mismo_valor_no_reinicia(daemon):
+    daemon.start()
+    daemon.set("fps", daemon.status()["fps"])
+    assert len(daemon.arrancados) == 1, "elegir el valor que ya habia no corta la TV"
+
+
+def test_cambiar_el_idioma_no_reinicia_el_encoder(daemon):
+    daemon.start()
+    r = daemon.set("language", "fr")
+    assert r["ok"]
+    assert len(daemon.arrancados) == 1
+    assert daemon.status()["language"] == "fr"
+
+
+def test_el_socket_acepta_set_con_values(daemon):
+    r = daemon._dispatch({"cmd": "set", "values": {"fps": 20, "gop": 10}})
+    assert r["ok"]
+    assert daemon.status()["fps"] == 20
+
+
+def test_set_con_values_que_no_es_un_objeto_falla(daemon):
+    r = daemon._dispatch({"cmd": "set", "values": [1, 2]})
+    assert not r["ok"]
+
+
+# --- el panel traduce los errores por codigo ---------------------------------
+
+
+def test_sin_destino_udp_da_un_codigo_de_error(daemon):
+    daemon.cfg = dict(daemon.cfg, target="")
+    daemon.start()
+    assert daemon.status()["error_code"] == "no_target"
+
+
+def test_puerto_ocupado_da_un_codigo_de_error(daemon, monkeypatch):
+    monkeypatch.setattr(screencastd, "port_in_use", lambda port: True)
+    daemon.start()
+    assert daemon.status()["error_code"] == "port_busy"
+
+
+def test_al_arrancar_bien_se_borra_el_codigo_de_error(daemon):
+    daemon.cfg = dict(daemon.cfg, target="")
+    daemon.start()
+    daemon.cfg = dict(daemon.cfg, target="192.168.100.215")
+    daemon.start()
+    assert daemon.status()["error_code"] is None
+
+
+# --- an error is cleared when the user fixes its cause ---------------------------
+# Typical first run: A without a destination -> "there's no destination", the user
+# chooses one in Settings... and the panel kept saying "Error, there's no destination".
+
+
+def test_elegir_destino_borra_el_error_sin_destino(daemon):
+    daemon.cfg = dict(daemon.cfg, target="")
+    daemon.start()
+    assert daemon.status()["error_code"] == "no_target"
+    daemon.set("target", "10.0.0.9")
+    st = daemon.status()
+    assert st["state"] == "off"
+    assert st["error_code"] is None and st["last_error"] is None
+    assert daemon.arrancados == [], "fixing the cause doesn't turn on a stream the user didn't start"
+
+
+def test_cambiar_el_puerto_borra_el_error_de_puerto_ocupado(daemon, monkeypatch):
+    monkeypatch.setattr(screencastd, "port_in_use", lambda port: True)
+    daemon.start()
+    daemon.set("port", 8010)
+    assert daemon.status()["error_code"] is None
+
+
+def test_un_cambio_que_no_toca_el_flujo_no_borra_el_error(daemon):
+    daemon.cfg = dict(daemon.cfg, target="")
+    daemon.start()
+    daemon.set("language", "fr")
+    assert daemon.status()["error_code"] == "no_target"
+
+
+def test_el_error_de_puerto_dice_el_puerto_que_fallo(daemon, monkeypatch):
+    monkeypatch.setattr(screencastd, "port_in_use", lambda port: True)
+    daemon.start()
+    assert daemon.status()["error_args"] == {"port": 8008}

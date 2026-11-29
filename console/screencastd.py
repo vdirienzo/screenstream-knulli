@@ -36,6 +36,8 @@ PROGRESS_PATH = "/tmp/screenstream-progress.txt"
 DISCOVER_PORT = 8007
 METRICS_INTERVAL = 0.5
 BACKOFF = (1, 2, 4, 8, 30)
+# claves de config que cambian el flujo de video: cambiarlas reinicia ffmpeg
+STREAM_KEYS = ("mode", "target", "port", "fps", "gop", "preset")
 
 
 def _pid_alive(pid):
@@ -173,6 +175,11 @@ class Daemon:
         self.cfg, self.cfg_errors = sscfg.load_config(config_path)
         self.state = "off"
         self.last_error = None
+        # el panel traduce el error por este codigo (last_error queda para el log)
+        self.error_code = None
+        # the values of the failure (e.g. the busy port): the message has to name
+        # the one that failed, not the one there is now
+        self.error_args = {}
         self.metrics = {}
         self.client = None
         self.announced = collections.deque(maxlen=10)
@@ -204,6 +211,7 @@ class Daemon:
                 "gop": self.cfg["gop"],
                 "preset": self.cfg["preset"],
                 "swap_ab": self.cfg["swap_ab"],
+                "language": self.cfg["language"],
                 "bitrate_kbps": m.get("bitrate_kbps", 0.0),
                 "fps_measured": m.get("fps", 0.0),
                 "frame": m.get("frame", 0),
@@ -213,6 +221,8 @@ class Daemon:
                 "uptime_s": int(time.time() - self.started_at) if self.started_at else 0,
                 "encoder_restarts": self.encoder_restarts,
                 "last_error": self.last_error,
+                "error_code": self.error_code,
+                "error_args": dict(self.error_args),
                 "console_ip": self.console_ip,
                 "config_errors": list(self.cfg_errors),
             }
@@ -268,6 +278,19 @@ class Daemon:
         return "http://%s:%d/stream.ts" % (self.console_ip, port)
 
     # ------------------------------------------------------------- encoder
+    def _fallo(self, code, text, **args):
+        """Leaves the daemon in error. Called with the lock held."""
+        self.state = "error"
+        self.last_error = text
+        self.error_code = code
+        self.error_args = args
+        return {"ok": False, "error": text, "error_code": code, "error_args": args}
+
+    def _limpiar_error(self):
+        self.last_error = None
+        self.error_code = None
+        self.error_args = {}
+
     def start(self):
         with self._lock:
             if self._stop.is_set():
@@ -275,41 +298,35 @@ class Daemon:
             if self._proc is not None and self._proc.poll() is None:
                 self._wanted = True
                 return {"ok": True, "already": True}
-            self.last_error = None
+            self._limpiar_error()
 
             if self.cfg["mode"] == "udp" and not self.cfg["target"]:
-                self.state = "error"
-                self.last_error = "sin destino UDP: announces el cliente o pon una IP"
-                return {"ok": False, "error": self.last_error}
+                return self._fallo("no_target",
+                                   "sin destino UDP: announces el cliente o pon una IP")
 
             # Otro encoder en marcha (otra instancia, el banco, uno manual):
             # dos emisores al mismo destino revientan el demuxer del cliente.
             otros = encoder_pids()
             if otros:
-                self.state = "error"
-                self.last_error = "ya hay otro encoder en marcha (pid %s)" % ",".join(otros)
-                return {"ok": False, "error": self.last_error}
+                return self._fallo("encoder_busy",
+                                   "ya hay otro encoder en marcha (pid %s)" % ",".join(otros))
 
             if port_in_use(self.cfg["port"]):
-                self.state = "error"
-                self.last_error = "el puerto %d ya esta ocupado" % self.cfg["port"]
-                return {"ok": False, "error": self.last_error}
+                return self._fallo("port_busy",
+                                   "el puerto %d ya esta ocupado" % self.cfg["port"],
+                                   port=self.cfg["port"])
 
             try:
                 cmd = build_command(self.cfg, self.progress_path)
             except (KeyError, ValueError) as exc:
-                self.state = "error"
-                self.last_error = str(exc)
-                return {"ok": False, "error": self.last_error}
+                return self._fallo("config_invalid", str(exc))
 
             try:
                 self._proc = subprocess.Popen(cmd, start_new_session=True,
                                               stdout=subprocess.DEVNULL,
                                               stderr=subprocess.DEVNULL)
             except OSError as exc:
-                self.state = "error"
-                self.last_error = "no se pudo arrancar ffmpeg: %s" % exc
-                return {"ok": False, "error": self.last_error}
+                return self._fallo("ffmpeg_failed", "no se pudo arrancar ffmpeg: %s" % exc)
 
             self._wanted = True
             self.state = "on"
@@ -360,8 +377,7 @@ class Daemon:
                 if self._proc is not proc:
                     return
                 self.encoder_restarts += 1
-                self.state = "error"
-                self.last_error = "ffmpeg termino con codigo %s" % code
+                self._fallo("ffmpeg_exited", "ffmpeg termino con codigo %s" % code)
                 self._proc = None
             delay = BACKOFF[min(delay, len(BACKOFF) - 1)]
             # espera interrumpible: si el daemon se apaga, no esperamos
@@ -376,22 +392,37 @@ class Daemon:
 
     # -------------------------------------------------------------- config
     def set(self, key, value):
+        return self.set_many({key: value})
+
+    def set_many(self, values):
+        """Cambia varias claves de una vez: todo o nada, y un solo reinicio
+        del encoder (el preset de calidad cambia fps y gop juntos)."""
+        if not isinstance(values, dict) or not values:
+            return {"ok": False, "error": "'values' tiene que ser un objeto con claves"}
         with self._lock:
-            if key not in sscfg.DEFAULT_CONFIG:
-                return {"ok": False, "error": "clave desconocida: %r" % (key,)}
+            for key in values:
+                if key not in sscfg.DEFAULT_CONFIG:
+                    return {"ok": False, "error": "clave desconocida: %r" % (key,)}
             # si el stream esta apagado, un cambio de parametro NO debe
             # encenderlo: el usuario paró el stream y sigue queriendo eso
             estaba_on = self._wanted and self._proc is not None and self._proc.poll() is None
             candidate = dict(self.cfg)
-            candidate[key] = value
+            candidate.update(values)
             clean, errors = sscfg.validate(candidate)
             if errors:
                 return {"ok": False, "error": "; ".join(errors)}
+            # solo reinicia si cambia de verdad algo del flujo: elegir el
+            # valor que ya habia no corta la TV, y el idioma nunca la corta
+            cambia_flujo = any(clean[k] != self.cfg[k] for k in STREAM_KEYS)
             self.cfg = clean
             sscfg.save_config(self.config_path, clean)
-        # los cambios que afectan al flujo reinician el encoder, pero solo
-        # si estaba encendido
-        if key in ("mode", "target", "port", "fps", "gop", "preset") and estaba_on:
+            # the user just changed what failed (destination, port...): the old
+            # error no longer applies. It's cleared without turning anything on; if there's a
+            # retry pending (_wanted), the supervisor will try with the new config.
+            if cambia_flujo and self.state == "error" and not estaba_on and not self._wanted:
+                self.state = "off"
+                self._limpiar_error()
+        if cambia_flujo and estaba_on:
             self.restart()
         else:
             self._escribir_url()
@@ -523,8 +554,10 @@ class Daemon:
         if cmd == "stop":
             return self.stop()
         if cmd == "set":
+            if "values" in req:
+                return self.set_many(req["values"])
             if "key" not in req:
-                return {"ok": False, "error": "falta 'key'"}
+                return {"ok": False, "error": "falta 'key' o 'values'"}
             return self.set(req["key"], req.get("value"))
         if cmd == "clients":
             return {"clients": self.clients(), "url": self.vlc_url()}

@@ -25,6 +25,8 @@ DEFAULT_CONFIG = {
     "gop": 6,
     "preset": "ultrafast",
     "swap_ab": False,
+    # idioma del panel: "auto" sigue al de la consola (knulli.conf)
+    "language": "auto",
 }
 
 MODES = ("udp", "http", "tcp")
@@ -32,6 +34,8 @@ PRESETS = ("ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "sl
 PORT_RANGE = (1, 65535)
 FPS_RANGE = (5, 60)
 GOP_RANGE = (1, 60)
+# los mismos que i18n.SUPPORTED, mas "auto" (un test lo comprueba)
+LANGUAGES = ("auto", "en", "es-419", "pt-BR", "fr")
 
 
 def _is_int(value):
@@ -104,6 +108,12 @@ def validate(cfg):
         errors.append("swap_ab no es booleano: %r" % (swap_ab,))
         swap_ab = out["swap_ab"]
     out["swap_ab"] = swap_ab
+
+    language = cfg.get("language", out["language"])
+    if language not in LANGUAGES:
+        errors.append("language invalido: %r" % (language,))
+        language = out["language"]
+    out["language"] = language
 
     return out, errors
 

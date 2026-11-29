@@ -68,3 +68,25 @@ def test_el_json_guardado_es_legible():
     sscfg.save_config(p, dict(sscfg.DEFAULT_CONFIG))
     with open(p) as fh:
         assert json.load(fh)["mode"] == "udp"
+
+
+# --- idioma del panel --------------------------------------------------------
+
+
+def test_el_idioma_por_defecto_es_automatico():
+    clean, errors = sscfg.validate({})
+    assert clean["language"] == "auto"
+    assert errors == []
+
+
+def test_acepta_los_cuatro_idiomas():
+    for lang in ("auto", "en", "es-419", "pt-BR", "fr"):
+        clean, errors = sscfg.validate({"language": lang})
+        assert clean["language"] == lang
+        assert errors == []
+
+
+def test_rechaza_un_idioma_desconocido():
+    clean, errors = sscfg.validate({"language": "klingon"})
+    assert clean["language"] == "auto"
+    assert errors
