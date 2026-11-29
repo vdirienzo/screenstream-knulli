@@ -1,5 +1,7 @@
 # ScreenStream for KNULLI
 
+[![CI](https://github.com/vdirienzo/screenstream-knulli/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vdirienzo/screenstream-knulli/actions/workflows/ci.yml)
+
 **English** · [Español](README.es.md)
 
 Send your KNULLI handheld's screen to a TV, a monitor or a PC **over Wi-Fi**, in real time.

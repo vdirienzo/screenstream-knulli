@@ -1,0 +1,137 @@
+# Continuous integration for ScreenStream.
+#
+# The panel is pure Python (standard library only) and every piece of logic
+# lives in console/, tools/ and tests/, so the whole thing can be checked on a
+# development PC or on a GitHub runner - the console only needs pygame.
+#
+# Two jobs:
+#   quality  -> ruff (fast, tells you about style and real bugs)
+#   test     -> pytest, on several Python versions, with the real DejaVu font
+#               and with GNU gettext, so that no test is silently skipped.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# One run per branch: a new push cancels the previous one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The CI only reads the repository.
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Lint (ruff)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      # Pinned on purpose: ruff changes its default rule set between versions.
+      # The rule set that runs is the one in pyproject.toml, but a new rule
+      # inside a selected group could still appear, so the version is fixed.
+      - name: Run ruff
+        uses: astral-sh/ruff-action@v4
+        with:
+          src: console tools tests
+          version: "0.16.4"
+
+  test:
+    name: Test (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      # Every Python version is reported, even if another one fails.
+      fail-fast: false
+      matrix:
+        # 3.11 = oldest Python with the current pytest/numpy/pillow wheels
+        # 3.12 = the Python the console runs (Batocera 42: 3.12.8)
+        # 3.15 = the newest one, to catch deprecations early
+        python-version: ["3.11", "3.12", "3.15"]
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      # fonts-dejavu-core puts DejaVuSans.ttf and DejaVuSans-Bold.ttf in
+      # /usr/share/fonts/truetype/dejavu/, exactly where tests/vistas.py looks
+      # for them. Without them the 7 layout tests skip and nothing is measured.
+      # gettext gives us msgfmt, which validates the 6 .po catalogs.
+      - name: Install the system packages (DejaVu font + gettext)
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends fonts-dejavu-core gettext
+
+      - name: Install the test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      # A skip is a failure: this plugin turns pytest.skip() into a failed
+      # test, so the CI can never go green with the important checks missing.
+      - name: Prepare the "no skips allowed" check
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci"
+          cat > "$RUNNER_TEMP/ci/no_skips.py" <<'PY'
+          import pytest
+
+          @pytest.hookimpl(hookwrapper=True)
+          def pytest_runtest_makereport(item, call):
+              outcome = yield
+              report = outcome.get_result()
+              if report.skipped:
+                  report.outcome = "failed"
+                  reason = getattr(report, "longrepr", "") or "no reason given"
+                  report.longrepr = "SKIPPED, but the CI does not allow skips: %s" % (reason,)
+          PY
+
+      # The suite must measure with the real font and validate the catalogs
+      # with msgfmt. This step says so out loud, before running anything.
+      - name: Check that the real font and msgfmt are available
+        run: |
+          set -e
+          test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+          test -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+          command -v msgfmt > /dev/null
+          python - <<'PY'
+          import sys
+          sys.path[:0] = ["tests", "console", "tools"]
+          import vistas
+          assert vistas.medida_real() is not None, "PIL or the DejaVu font is missing"
+          print("real DejaVu measurement: OK")
+          PY
+
+      # The catalogs are the check with the most moving parts (7 languages,
+      # the .pot against the code, the placeholders): it runs on its own so
+      # that a translation breaking is obvious in the list of steps.
+      - name: Check the translation catalogs
+        run: |
+          PYTHONPATH="$RUNNER_TEMP/ci${PYTHONPATH:+:$PYTHONPATH}" \
+            python -m pytest -q -p no_skips tests/test_i18n_catalogs.py
+
+      - name: Run the whole test suite
+        run: |
+          set -o pipefail
+          PYTHONPATH="$RUNNER_TEMP/ci${PYTHONPATH:+:$PYTHONPATH}" \
+            python -m pytest -q -p no_skips --durations=5 2>&1 | tee pytest.log
+
+      - name: Upload the log of the failed run
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pytest-python-${{ matrix.python-version }}
+          path: pytest.log
+          if-no-files-found: ignore

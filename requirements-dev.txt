@@ -1,0 +1,15 @@
+# Development dependencies for the CI and for running the tests on a PC.
+#
+# The panel on the console needs NOTHING from here: it is the standard
+# library plus pygame. These three are only for the test suite:
+#
+#   pytest  - the test runner
+#   pillow  - PIL: the layout tests measure with the real DejaVu font, and
+#             tools/glass.py reads the frames as images
+#   numpy   - tools/glass.py compares the thumbnails with numpy
+#
+# The versions are ranges on purpose: the CI runs on Python 3.11, 3.12 and
+# 3.15 and pip picks the newest wheel that fits each of them.
+pytest>=8.4
+pillow>=11
+numpy>=2.0

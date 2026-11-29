@@ -9,3 +9,5 @@ capturas/
 __pycache__/
 *.pyc
 .pytest_cache/
+.ruff_cache/
+pytest.log

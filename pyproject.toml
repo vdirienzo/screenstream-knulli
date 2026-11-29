@@ -1,0 +1,48 @@
+# Ruff configuration for ScreenStream.
+#
+# Deliberately small: only the rule groups that are clean in the tree today
+# (or explicitly excused file by file), so that a new warning is always a
+# real regression and never noise from a rule that was never wanted here.
+#
+# The rules NOT enabled, and why:
+#   E501 (line too long) - the tree already has long URLs in tools/ and long
+#                          strings in the tests. Ruff's own default leaves
+#                          E501 out on purpose: line length is the
+#                          formatter's business, not the linter's.
+#   I    (isort)         - it would reorder the imports of 14 files for
+#                          nothing; the imports are grouped by hand on purpose.
+#   UP   (pyupgrade)     - most of the hits are UP031 (printf-style
+#                          formatting), which tools/ uses on purpose.
+#   SIM, PL, RUF, S      - hundreds of hits; they are opinions, not bugs.
+#   D, ANN, COM, N       - no docstring/annotation/naming conventions are
+#                          wanted here; the code is plain and commented.
+
+[tool.ruff]
+# The width the code is written at. Not enforced (E501 is off) but it is what
+# the formatter and the other rules use.
+line-length = 100
+# The oldest Python the code has to run on. The console ships whatever
+# Batocera ships (3.12.8 on Batocera 42), so the panel code is kept valid
+# on old Pythons.
+target-version = "py38"
+
+[tool.ruff.lint]
+select = [
+    "E4",  # pycodestyle: E401 (two imports in one line), E402 (import not at the top)
+    "E7",  # pycodestyle: E701..E743 (E731 lambda assignment, E741 ambiguous name)
+    "E9",  # pycodestyle: a file that does not even parse
+    "F",   # pyflakes: undefined names, unused imports, f-strings without placeholders
+    "W",   # pycodestyle warnings: trailing whitespace, invalid escapes in strings
+    "B",   # flake8-bugbear: real bug patterns (mutable defaults, loop variables...)
+    "C4",  # flake8-comprehensions: comprehensions written the long way
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Debt that already exists, file by file. Each one is a one-line fix;
+# delete the entry when it is done.
+"console/screencastd.py" = ["F401"]       # `import json` is not used
+"console/ssproto.py" = ["B904"]           # `raise` inside `except` without `from`
+"tests/test_daemon.py" = ["F401"]         # `import os` and `import subprocess` are not used
+"tests/test_sscfg.py" = ["E401"]          # `import tempfile, os` on one line
+"tests/test_latency_bench.py" = ["E741"]  # `l` is a line of text
+"tests/test_layout.py" = ["E741", "B007"]  # `l` is a line of text; x0 and y0 are not used
