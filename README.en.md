@@ -11,21 +11,43 @@ a shelf and the TV is on the sofa, this saves you. Latency is **~0.9 s** over UD
 
 ## The interface
 
-`START → Ports → ScreenStream` opens a full-screen panel on the handheld itself:
+`START → Ports → ScreenStream` opens a full-screen panel on the handheld itself. It works like any
+console menu: **nothing changes until you confirm with A**, and **B** always goes back without
+touching anything.
 
-| | |
+**Home:** the state (streaming / stopped / error), where it is sending to, the actual bitrate and
+fps, and **the exact URL to open in VLC**. Below it: *Start/Stop streaming* (A toggles it, as
+before), *Settings*, *How to watch* and *Exit*.
+
+**Settings** (START from Home or from any menu):
+
+| Option | What it is |
 |---|---|
-| **A** | start / stop the stream |
-| **B** | back to EmulationStation (**the stream keeps running**) |
-| **START** | help: how to watch it on the TV |
-| **SELECT** | diagnostics (frames, dup/drop, restarts, uptime) |
-| **← →** | move across the fields (they are in a row) |
-| **↑ ↓** | change the field's value |
-| **L1 / R1** | value ±1 |
-| **X** | cycle the UDP destination through announced clients |
+| **Connection** | *Send to a device (UDP)*, the lowest delay; *Open from the TV (HTTP)*, works with any player; or TCP |
+| **Destination** | the TV or PC that receives the picture: the devices that announced themselves, or an IP typed in |
+| **Quality** | *Smooth* (30 fps), *Balanced* (24 fps, leaves more CPU for the game) or *Light* (20 fps, for slow Wi-Fi) |
+| **Language** | automatic (KNULLI's) or English, Español (Latinoamérica), Português (Brasil), Français |
+| **Advanced** | port (digit by digit), fps, keyframes (GOP) and *Restore recommended settings* |
 
-The panel shows the real state (ON/OFF/ERROR), mode, destination, port, the **actual bitrate and
-fps**, the connected client and **the exact URL the TV's player has to open**.
+| Button | |
+|---|---|
+| **A** | select / confirm |
+| **B** | back (on Home: exit to EmulationStation; **the stream keeps running**) |
+| **START** | open / close Settings |
+| **SELECT** | how to watch it on the TV |
+| **Y** | diagnostics (frames, dup/drop, restarts, uptime, last button) |
+| **↑ ↓** | move through the list / change the digit in the editors |
+| **← →** | pick the digit in the IP and port editors |
+| **L1 / R1** | ±10 in the editors |
+
+### Languages
+
+The panel is in **English** (default), **Latin American Spanish**, **Brazilian Portuguese** and
+**French**. It follows KNULLI's language (`system.language` in `/userdata/system/knulli.conf`) and
+can be forced in *Settings → Language*. Translations are **gettext** catalogs
+(`console/locale/*.po`), editable with Poedit or Weblate; `tools/i18n-update.sh` regenerates the
+template after changing texts and `python3 tools/preview.py <dir>` renders every screen of every
+language to PNG without the console.
 
 ---
 

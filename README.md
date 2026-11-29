@@ -11,22 +11,43 @@ en una repisa y la TV en el sofá, esto te salva. La latencia baja de **~0,9 s**
 
 ## La interfaz
 
-`START → Ports → ScreenStream` abre un panel a pantalla completa en la propia consola:
+`START → Ports → ScreenStream` abre un panel a pantalla completa en la propia consola. Se maneja
+como cualquier menú de consola: **nada cambia hasta que confirmas con A**, y **B** siempre vuelve
+atrás sin tocar nada.
 
-| | |
+**Inicio:** el estado (transmitiendo / detenido / error), a dónde se envía, el bitrate y los fps
+reales, y **la URL exacta que hay que abrir en VLC**. Debajo: *Iniciar/Detener transmisión* (A la
+enciende o la apaga, como siempre), *Configuración*, *Cómo verlo* y *Salir*.
+
+**Configuración** (START desde el inicio o desde cualquier menú):
+
+| Opción | Qué es |
 |---|---|
-| **A** | encender / apagar el stream |
-| **B** | salir a EmulationStation (**el stream sigue emitiendo**) |
-| **START** | ayuda: cómo verlo en la TV |
-| **SELECT** | diagnóstico (frames, dup/drop, reinicios, uptime) |
-| **← →** | recorrer los campos (fila horizontal) |
-| **↑ ↓** | cambiar el valor del campo |
-| **L1 / R1** | valor ±1 |
-| **X** | rotar el destino UDP entre los clientes anunciados |
+| **Conexión** | *Enviar a un dispositivo (UDP)*, el de menor retraso; *Abrir desde la TV (HTTP)*, funciona con cualquier reproductor; o TCP |
+| **Destino** | la TV o PC que recibe la imagen: los equipos que se anunciaron en la red, o la IP escrita a mano |
+| **Calidad** | *Fluida* (30 fps), *Equilibrada* (24 fps, deja más CPU al juego) o *Liviana* (20 fps, para un Wi-Fi lento) |
+| **Idioma** | automático (el de KNULLI) o English, Español (Latinoamérica), Português (Brasil), Français |
+| **Avanzado** | puerto (cifra a cifra), fps, cuadros clave (GOP) y *Restablecer valores recomendados* |
 
-El panel muestra el estado real (ON/OFF/ERROR), el modo, el destino, el puerto, el **bitrate y los
-fps de verdad**, el cliente conectado y **la URL exacta que hay que abrir en el reproductor de la
-TV**.
+| Botón | |
+|---|---|
+| **A** | elegir / confirmar |
+| **B** | volver (en el inicio: salir a EmulationStation; **el stream sigue emitiendo**) |
+| **START** | abrir / cerrar la configuración |
+| **SELECT** | cómo verlo en la TV |
+| **Y** | diagnóstico (frames, dup/drop, reinicios, uptime, último botón) |
+| **↑ ↓** | moverse por la lista / cambiar la cifra en los editores |
+| **← →** | elegir la cifra en los editores de IP y puerto |
+| **L1 / R1** | ±10 en los editores |
+
+### Idiomas
+
+El panel está en **inglés** (por defecto), **español latinoamericano**, **portugués de Brasil** y
+**francés**. Sigue el idioma de KNULLI (`system.language` en `/userdata/system/knulli.conf`) y se
+puede forzar desde *Configuración → Idioma*. Las traducciones son catálogos **gettext**
+(`console/locale/*.po`), editables con Poedit o Weblate; `tools/i18n-update.sh` regenera la
+plantilla tras cambiar textos y `python3 tools/preview.py <dir>` dibuja las pantallas de cada idioma
+en PNG sin necesidad de la consola.
 
 ---
 
