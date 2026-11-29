@@ -26,6 +26,7 @@ import time
 
 import sscfg
 import ssclients
+import sswifi
 import ssmetrics
 import ssproto
 
@@ -219,6 +220,9 @@ class Daemon:
         self.announced = collections.deque(maxlen=10)
         self.encoder_restarts = 0
         self.started_at = None
+        # (interface, previous state) if the daemon turned off Wi-Fi power save:
+        # only what it turned off itself is restored
+        self._ps_previo = None
 
         # Si el stream debe seguir emitting. Todo el ciclo de vida gira
         # alrededor de esta bandera: sin ella, un cambio de parametro
@@ -371,8 +375,26 @@ class Daemon:
             self.state = "on"
             self.started_at = time.time()
             threading.Thread(target=self._supervise, daemon=True).start()
+        self._quitar_ahorro_wifi()
         self._escribir_url()
         return {"ok": True}
+
+    # ------------------------------------------------------------------ wifi
+    def _quitar_ahorro_wifi(self):
+        """Wi-Fi without power save while streaming (measured: 10-16 -> 27-28 Mbps)."""
+        if not self.cfg.get("wifi_powersave_off", True) or self._ps_previo is not None:
+            return
+        iface = sswifi.wireless_iface()
+        if iface and sswifi.get_power_save(iface) is True:
+            if sswifi.set_power_save(iface, False):
+                self._ps_previo = (iface, True)
+
+    def _restaurar_ahorro_wifi(self):
+        if self._ps_previo is None:
+            return
+        iface, previo = self._ps_previo
+        self._ps_previo = None
+        sswifi.set_power_save(iface, previo)
 
     def stop(self):
         with self._lock:
@@ -393,6 +415,7 @@ class Daemon:
                     os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
                 except OSError:
                     proc.kill()
+        self._restaurar_ahorro_wifi()
         self._escribir_url()
         return {"ok": True}
 

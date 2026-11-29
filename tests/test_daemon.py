@@ -70,6 +70,9 @@ def daemon(tmp_path, monkeypatch):
     monkeypatch.setattr(screencastd.subprocess, "Popen", fake_popen)
     # estas dos comprobaciones no son lo que se prueba aqui
     monkeypatch.setattr(screencastd, "port_in_use", lambda port: False)
+    # the tests must never touch the Wi-Fi of the PC that runs them: without an
+    # interface by default (the `wifi` fixture fakes one)
+    monkeypatch.setattr(screencastd.sswifi, "wireless_iface", lambda *a, **k: None)
     monkeypatch.setattr(screencastd, "encoder_pids", lambda proc_root="/proc": [])
     d.cfg = dict(d.cfg, target="192.168.100.215")
     return d
@@ -356,3 +359,62 @@ def test_rtp_escribe_el_sdp_junto_a_la_config(daemon, tmp_path):
 def test_la_url_rtp_es_el_sdp_de_la_carpeta_compartida(daemon):
     daemon.cfg = dict(daemon.cfg, mode="rtp")
     assert daemon.vlc_url() == "smb://192.168.100.212/share/screenstream/stream.sdp"
+
+
+# --- Wi-Fi without power save while streaming -----------------------------------------
+
+
+@pytest.fixture
+def wifi(monkeypatch):
+    estado = {"iface": "wlan0", "ps": True, "llamadas": []}
+    monkeypatch.setattr(screencastd.sswifi, "wireless_iface", lambda *a, **k: estado["iface"])
+    monkeypatch.setattr(screencastd.sswifi, "get_power_save",
+                        lambda iface, *a, **k: estado["ps"])
+
+    def set_ps(iface, on, *a, **k):
+        estado["llamadas"].append((iface, on))
+        estado["ps"] = on
+        return True
+    monkeypatch.setattr(screencastd.sswifi, "set_power_save", set_ps)
+    return estado
+
+
+def test_al_emitir_se_quita_el_ahorro_y_al_parar_se_restaura(daemon, wifi):
+    daemon.start()
+    assert wifi["ps"] is False
+    daemon.stop()
+    assert wifi["ps"] is True
+    assert wifi["llamadas"] == [("wlan0", False), ("wlan0", True)]
+
+
+def test_si_ya_estaba_quitado_no_se_toca(daemon, wifi):
+    wifi["ps"] = False
+    daemon.start()
+    daemon.stop()
+    assert wifi["llamadas"] == []
+
+
+def test_sin_wifi_el_stream_arranca_igual(daemon, wifi):
+    wifi["iface"] = None
+    assert daemon.start()["ok"]
+    assert wifi["llamadas"] == []
+
+
+def test_al_apagar_el_daemon_se_restaura(daemon, wifi):
+    daemon.start()
+    daemon.shutdown()
+    assert wifi["ps"] is True
+
+
+def test_reiniciar_deja_el_ahorro_quitado(daemon, wifi):
+    daemon.start()
+    daemon.set("fps", 24)
+    assert wifi["ps"] is False
+    daemon.stop()
+    assert wifi["ps"] is True
+
+
+def test_se_puede_dejar_el_ahorro_como_esta(daemon, wifi):
+    daemon.cfg = dict(daemon.cfg, wifi_powersave_off=False)
+    daemon.start()
+    assert wifi["llamadas"] == []

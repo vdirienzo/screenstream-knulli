@@ -95,3 +95,13 @@ def test_rechaza_un_idioma_desconocido():
 def test_acepta_el_modo_rtp():
     clean, errors = sscfg.validate({"mode": "rtp"})
     assert clean["mode"] == "rtp" and errors == []
+
+
+def test_por_defecto_se_quita_el_ahorro_de_energia_del_wifi():
+    clean, errors = sscfg.validate({})
+    assert clean["wifi_powersave_off"] is True
+
+
+def test_wifi_powersave_off_tiene_que_ser_booleano():
+    clean, errors = sscfg.validate({"wifi_powersave_off": "si"})
+    assert clean["wifi_powersave_off"] is True and errors

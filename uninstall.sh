@@ -43,6 +43,8 @@ rm -f /userdata/screenstream/sscfg.py
 rm -f /userdata/screenstream/ssmetrics.py
 rm -f /userdata/screenstream/ssclients.py
 rm -f /userdata/screenstream/ssproto.py
+rm -f /userdata/screenstream/sswifi.py
+rm -f /userdata/screenstream/stream.sdp
 rm -f /userdata/screenstream/screencastd.py
 rm -f /userdata/screenstream/ui.py
 rm -f /userdata/screenstream/layout.py

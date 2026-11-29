@@ -57,7 +57,7 @@ python3 "$HERE/tools/po2mo.py" "$HERE/console/locale" "$LOCALE_TMP" \
 say "subiendo los ficheros ..."
 # las carpetas primero: si no, en una consola nueva scp no tiene donde copiar
 ssh_do "mkdir -p /userdata/screenstream /userdata/roms/ports" >/dev/null
-for f in sscfg ssmetrics ssclients ssproto screencastd ui layout inputmap ipedit uiactions i18n menu; do
+for f in sscfg ssmetrics ssclients ssproto sswifi screencastd ui layout inputmap ipedit uiactions i18n menu; do
     setsid scp $SSH_OPTS "$HERE/console/$f.py" "$USER@$HOST:/userdata/screenstream/$f.py" </dev/null 2>&1 \
         | grep -vE "WARNING: connection|post-quantum|store now|openssh.com|Warning: Permanently added" || true
 done
@@ -78,7 +78,7 @@ done
 sh -n /userdata/roms/ports/ScreenStream.sh || exit 1
 # that every module arrived (scp failures are swallowed above): a missing
 # one would only show up when the panel crashes on launch
-cd /userdata/screenstream && python3 -c "import screencastd, menu, layout, inputmap, uiactions, ipedit, i18n" || exit 1
+cd /userdata/screenstream && python3 -c "import screencastd, sswifi, menu, layout, inputmap, uiactions, ipedit, i18n" || exit 1
 for lang in es_419 pt_BR fr; do
     [ -f "/userdata/screenstream/locale/$lang/LC_MESSAGES/screenstream.mo" ] || { echo "NO_LOCALE $lang"; exit 1; }
 done
