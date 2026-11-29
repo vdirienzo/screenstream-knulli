@@ -48,15 +48,16 @@ MODES = (
 # Modes in which the console sends to an IP: they're the ones that need a Destination.
 PUSH_MODES = ("udp", "rtp")
 
-# Quality presets. They come from the latency bench: GOP barely changes the
-# latency (4/6/12 -> 0.98/0.97/0.97 s), only the recovery after a lost
-# packet; FPS 30/24/20 trades smoothness against bitrate and CPU for the game.
+# Quality presets. They come from the latency bench: FPS 30/24/20 trades
+# smoothness against bitrate and CPU for the game. GOP is the period of the intra
+# refresh: half a second in all of them (with Aliens, 15 frames at 30 fps beat 6:
+# fewer stalls and no lost frames).
 QUALITY = (
     ("smooth", N_("Smooth"), N_("30 frames per second. The smoothest picture."),
-     {"fps": 30, "gop": 6}),
+     {"fps": 30, "gop": 15}),
     ("balanced", N_("Balanced"),
      N_("24 frames per second. It leaves more power for the game."),
-     {"fps": 24, "gop": 6}),
+     {"fps": 24, "gop": 12}),
     ("light", N_("Light"),
      N_("20 frames per second. For a slow Wi-Fi or a demanding game."),
      {"fps": 20, "gop": 10}),

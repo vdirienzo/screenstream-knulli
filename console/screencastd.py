@@ -114,15 +114,18 @@ def build_command(cfg, progress_path=PROGRESS_PATH, tuning=None, sdp_path=SDP_PA
     #     are stale by the time the player arrives).
     #   -use_wallclock_as_timestamps 1: each frame carries the instant it
     #     was captured.
-    #   fps=N: keeps a constant rate and discards the catch-up frames that
-    #     fall into the same slot.
+    #   -r N (output): keeps a constant rate and discards the catch-up frames
+    #     that fall into the same slot. Not the fps=N filter: it only lets a frame
+    #     out when the next one arrives (to decide whether to drop it), one frame
+    #     of delay. Measured with Aliens running, 3 alternating rounds: VLC
+    #     0.241 -> 0.204 s.
     # No `realtime` filter: the bench gave ~130 ms less latency without it.
     if tuning.get("timestamps") == "frames":
         entrada = []
         filt = "settb=AVTB,setpts=N/%d/TB,fps=%d,format=yuv420p" % (fps, fps)
     else:
         entrada = ["-fflags", "+nobuffer", "-use_wallclock_as_timestamps", "1"]
-        filt = "fps=%d,format=yuv420p" % fps
+        filt = "format=yuv420p"
 
     cmd = [
         "ffmpeg", "-hide_banner", "-loglevel", "warning",
@@ -131,6 +134,15 @@ def build_command(cfg, progress_path=PROGRESS_PATH, tuning=None, sdp_path=SDP_PA
         "-vf", filt,
         "-c:v", "libx264", "-preset", str(cfg["preset"]),
         "-tune", "zerolatency", "-bf", "0", "-g", str(gop), "-r", str(fps),
+        # Periodic intra refresh instead of keyframes: a column of intra blocks
+        # sweeps the picture every gop frames, so every frame weighs about the same
+        # (a keyframe is 5-10x a frame: a burst that the Wi-Fi and the player have to
+        # absorb). VBV of ~1.5 frames at 6 Mbit/s: a scene change can't go out as one
+        # burst either. Measured with Aliens running, alternating (3 rounds): the same
+        # latency in VLC (0.213 vs 0.210 s on average) and no lost frames in any round;
+        # arrival jitter 49 -> 34 ms (median, noisy). With refresh, gop 15 beats 6
+        # (VLC p90 0.25 vs 0.53 s).
+        "-intra-refresh", "1", "-maxrate", "6M", "-bufsize", "300k",
         # repeat-headers: sin esto un cliente que entra con el stream ya
         # iniciado se queda sin SPS/PPS y no decodifica nunca.
         "-x264opts", "repeat-headers",

@@ -14,7 +14,7 @@ import menu
 import sscfg
 
 STATUS = {"state": "off", "mode": "udp", "target": "192.168.100.215", "port": 8008,
-          "fps": 30, "gop": 6, "language": "auto", "console_ip": "192.168.100.212",
+          "fps": 30, "gop": 15, "language": "auto", "console_ip": "192.168.100.212",
           "bitrate_kbps": 0, "fps_measured": 0, "client": None}
 
 EN = i18n.translator("en")
@@ -238,15 +238,16 @@ def test_la_calidad_cambia_fps_y_gop_de_una_vez():
     nav.handle("accept", STATUS, ())
     assert _focused(_vista(nav))["label"] == "Smooth"
     nav.handle("down", STATUS, ())
-    assert nav.handle("accept", STATUS, ()) == [("set", {"fps": 24, "gop": 6})]
+    assert nav.handle("accept", STATUS, ()) == [("set", {"fps": 24, "gop": 12})]
 
 
 def test_los_presets_salen_del_banco_de_latencia():
     valores = {clave: v for clave, _, _, v in menu.QUALITY}
     assert valores["smooth"] == {"fps": sscfg.DEFAULT_CONFIG["fps"],
                                  "gop": sscfg.DEFAULT_CONFIG["gop"]}
-    assert valores["balanced"]["fps"] == 24
-    assert valores["light"]["fps"] == 20
+    # the same full-picture refresh in all of them: half a second
+    assert valores["balanced"] == {"fps": 24, "gop": 12}
+    assert valores["light"] == {"fps": 20, "gop": 10}
 
 
 def test_una_calidad_a_mano_sale_como_personalizada():
@@ -328,14 +329,14 @@ def test_los_keyframes_se_explican_en_segundos():
     nav = _avanzado()
     _ir_a(nav, "Keyframes")
     filas = {f["label"]: f["value"] for f in _vista(nav)["rows"]}
-    assert filas["Keyframes"] == "Every 6 frames (0.2 s)"
+    assert filas["Keyframes"] == "Every 15 frames (0.5 s)"
 
 
 def test_los_segundos_usan_la_coma_del_idioma():
     nav = _avanzado()
     pt = i18n.translator("pt-BR", "/no/existe")          # without a catalog: number only
     filas = {f["label"]: f["value"] for f in _vista(nav, tr=pt)["rows"]}
-    assert filas["Keyframes"] == "Every 6 frames (0,2 s)"
+    assert filas["Keyframes"] == "Every 15 frames (0,5 s)"
 
 
 def test_restablecer_vuelve_a_los_valores_recomendados():
