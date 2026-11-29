@@ -57,7 +57,8 @@ case "$MODE" in
     http) URL="http://$HOST:$PORT/stream.ts" ;;
     tcp)  URL="tcp://$HOST:$PORT" ;;
     rtp)  URL="${TMPDIR:-/tmp}/screenstream-$PORT.sdp"
-          [ "$PRINT" -eq 1 ] || sdp > "$URL" ;;
+          # also with --print: the printed command has to work as is
+          sdp > "$URL" ;;
 esac
 
 if [ -z "$PLAYER" ]; then
@@ -92,7 +93,15 @@ esac
 CMD+=("$URL")
 
 if [ "$PRINT" -eq 1 ]; then
-    printf '%s\n' "${CMD[*]}"
+    # copy-and-paste: the arguments with shell characters ([] in zsh) go quoted
+    salida=""
+    for arg in "${CMD[@]}"; do
+        case "$arg" in
+            *[!A-Za-z0-9_./:@=+,%-]*) salida+="'${arg//\'/\'\\\'\'}' " ;;
+            *) salida+="$arg " ;;
+        esac
+    done
+    printf '%s\n' "${salida% }"
 else
     exec "${CMD[@]}"
 fi

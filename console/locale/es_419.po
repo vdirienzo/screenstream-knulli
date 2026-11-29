@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ScreenStream 0.4.0\n"
 "Report-Msgid-Bugs-To: https://github.com/vdirienzo/screenstream-knulli/issues\n"
-"POT-Creation-Date: 2026-11-28 23:24-0300\n"
+"POT-Creation-Date: 2026-11-29 00:54-0300\n"
 "PO-Revision-Date: 2026-11-28 22:30+0000\n"
 "Last-Translator: ScreenStream\n"
 "Language-Team: Español (Latinoamérica)\n"
@@ -74,8 +74,8 @@ msgid "RTP + SDP (advanced)"
 msgstr "RTP + SDP (avanzado)"
 
 #: console/menu.py:44
-msgid "The lowest delay with mpv or ffplay. Open stream.sdp, it's in the console's shared folder."
-msgstr "El menor retraso con mpv o ffplay. Abre stream.sdp, está en la carpeta compartida de la consola."
+msgid "The lowest delay with mpv or ffplay. Copy stream.sdp from the console's shared folder and open it, or use tools/watch.sh on the PC."
+msgstr "El menor retraso con mpv o ffplay. Copia stream.sdp de la carpeta compartida de la consola y ábrelo, o usa tools/watch.sh en la PC."
 
 #: console/menu.py:55
 msgid "30 frames per second. The smoothest picture."
@@ -308,7 +308,7 @@ msgstr "Detener transmisión"
 msgid "Exit"
 msgstr "Salir"
 
-#: console/menu.py:416 console/menu.py:593
+#: console/menu.py:416 console/menu.py:595
 msgid "How to watch"
 msgstr "Cómo verlo"
 
@@ -354,7 +354,7 @@ msgstr "Sin definir"
 msgid "Custom ({fps} fps)"
 msgstr "Personalizada ({fps} fps)"
 
-#: console/menu.py:489 console/menu.py:595
+#: console/menu.py:489 console/menu.py:597
 msgid "Back"
 msgstr "Volver"
 
@@ -402,23 +402,27 @@ msgid "1. Connect the TV or PC to the same Wi-Fi network as the console."
 msgstr "1. Conecta la TV o PC a la misma red Wi-Fi que la consola."
 
 #: console/menu.py:569
-msgid "2. Open stream.sdp in VLC, mpv or ffplay. It's in the console's shared folder:"
-msgstr "2. Abre stream.sdp en VLC, mpv o ffplay. Está en la carpeta compartida de la consola:"
+msgid "2. Copy stream.sdp from the console's shared folder and open it with mpv, ffplay or VLC:"
+msgstr "2. Copia stream.sdp de la carpeta compartida de la consola y ábrelo con mpv, ffplay o VLC:"
 
-#: console/menu.py:575
+#: console/menu.py:572
+msgid "On a PC with the project: tools/watch.sh --mode rtp"
+msgstr "En una PC con el proyecto: tools/watch.sh --mode rtp"
+
+#: console/menu.py:577
 msgid "2. Open this link in VLC:"
 msgstr "2. Abre este enlace en VLC:"
 
-#: console/menu.py:580
+#: console/menu.py:582
 #, python-brace-format
 msgid "3. If the PC has a firewall, it must let in UDP port {port}."
 msgstr "3. Si la PC tiene un firewall, debe dejar pasar el puerto UDP {port}."
 
-#: console/menu.py:582
+#: console/menu.py:584
 msgid "4. Nothing arrives? Check the Destination in Settings, or announce the device by running this on it:"
 msgstr "4. ¿No llega nada? Revisa el Destino en Configuración, o anuncia el dispositivo ejecutando esto en él:"
 
-#: console/menu.py:589
+#: console/menu.py:591
 msgid "3. Only one device can watch at a time."
 msgstr "3. Solo un dispositivo puede verlo a la vez."
 

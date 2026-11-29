@@ -531,3 +531,5 @@ def test_la_ayuda_de_rtp_explica_el_sdp():
     textos = " ".join(_textos(_vista(nav, RTP)))
     assert "stream.sdp" in textos
     assert "firewall" in textos
+    # mpv and ffplay can't open smb://: you have to copy the SDP, or use watch.sh
+    assert "Copy" in textos and "watch.sh" in textos

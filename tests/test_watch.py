@@ -46,7 +46,15 @@ def test_rtp_abre_un_sdp_y_permite_sus_protocolos():
     assert "-protocol_whitelist file,udp,rtp" in linea
     assert linea.endswith(".sdp")
     mpv = _print("--player", "mpv", "--mode", "rtp")
-    assert "protocol_whitelist=[file,udp,rtp]" in mpv
+    # quoted: in zsh the [] unquoted is a glob ("no matches found")
+    assert "'--demuxer-lavf-o-add=protocol_whitelist=[file,udp,rtp]'" in mpv
+
+
+def test_print_en_rtp_deja_el_sdp_que_nombra():
+    linea = _print("--player", "ffplay", "--mode", "rtp")
+    sdp = linea.split()[-1]
+    assert os.path.exists(sdp)
+    assert "m=video 8009 RTP/AVP 96" in open(sdp).read()
 
 
 def test_el_sdp_describe_h264_por_rtp():

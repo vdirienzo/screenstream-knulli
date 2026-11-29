@@ -51,10 +51,10 @@ def test_las_variantes_por_defecto_son_validas_y_cubren_los_ejes():
     ejes = {(v["ts"], v["mode"]) for v in variantes}
     assert {("frames", "udp"), ("capture", "udp"), ("frames", "http"),
             ("capture", "http"), ("frames", "tcp"), ("capture", "tcp")} <= ejes
-    assert {v["rx"] for v in variantes} >= {"ffmpeg", "lowlat", "mpv", "mpvsync"}
-    # the 30 s bug only shows in a player that paces by timestamps
-    ejes_sync = {(v["ts"], v["mode"]) for v in variantes if v["rx"] == "mpvsync"}
-    assert {("frames", "http"), ("capture", "http")} <= ejes_sync
+    assert {v["rx"] for v in variantes} >= {"ffmpeg", "lowlat", "mpv", "paced"}
+    # the 30 s bug only shows in a receiver that keeps time by the timestamps
+    ejes_pautados = {(v["ts"], v["mode"]) for v in variantes if v["rx"] == "paced"}
+    assert {("frames", "http"), ("capture", "http")} <= ejes_pautados
     assert {v["ps"] for v in variantes} >= {"on", "off"}
     assert {v["nice"] for v in variantes if v["load"]} >= {0, -5, -10}
     assert any(v["mode"] == "rtp" for v in variantes)
@@ -193,8 +193,30 @@ def test_los_demas_receptores_escriben_en_el_trabajo(tmp_path):
     assert bench.receiver_dir("vlc", str(trabajo), vlc_flatpak=False).startswith(str(trabajo))
 
 
-def test_mpv_sincronizado_espera_la_hora_de_cada_frame():
-    # like VLC: it paces by timestamps (without --untimed). It's the one that inherits delay
-    argv = bench.receiver_argv("mpvsync", "udp://@:8009", "udp", "/tmp/d")
-    assert "--profile=low-latency" in argv and "--untimed" not in argv
-    assert "--vo=image" in argv
+def test_el_receptor_pautado_lee_al_ritmo_de_las_marcas_de_tiempo():
+    # like a player (VLC): it consumes at the timestamps' pace, so it inherits
+    # the delay if the timeline runs ahead. mpv --vo=image does NOT do it even without
+    # --untimed (measured: 3 s of video in 0.21 s); ffmpeg -readrate 1 does (2.5 s).
+    argv = bench.receiver_argv("paced", "http://10.0.0.2:8009/stream.ts", "http", "/tmp/d")
+    assert argv[0] == "ffmpeg"
+    assert _sigue(argv, "-readrate", "1") and argv.index("-readrate") < argv.index("-i")
+    assert argv[-1] == "pipe:1"
+
+
+def test_mpvsync_ya_no_existe():
+    with pytest.raises(ValueError):
+        bench.parse_variant("x:rx=mpvsync")
+
+
+def test_el_desfase_por_udp_elige_la_sonda_mas_rapida():
+    # a full ssh per probe (handshake, password, python) skewed the midpoint by ~0.2 s;
+    # over UDP a probe costs a single network round trip
+    sondas = [(1.000, 11.010, 1.040), (2.000, 12.002, 2.004), (3.000, 13.050, 3.090)]
+    assert bench.best_offset(sondas) == pytest.approx(10.0)
+    assert bench.probe_rtt(sondas) == pytest.approx(0.004)
+
+
+def test_la_cpu_sin_proceso_vivo_no_se_inventa():
+    # in http/tcp the encoder can be gone: 0 ticks gave negative CPU
+    assert bench.cpu_percent(1000, 0, 2.0) is None
+    assert bench.cpu_percent(0, 0, 2.0) is None

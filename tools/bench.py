@@ -36,6 +36,7 @@ import importlib.util
 import json
 import os
 import shutil
+import socket
 import statistics
 import subprocess
 import sys
@@ -64,7 +65,8 @@ PROGRESO = "/tmp/bench-progress.txt"
 
 DEFAULTS = {"ts": "capture", "ps": None, "nice": 0, "load": 0, "mode": "udp",
             "preset": "ultrafast", "fps": 30, "gop": 6, "rx": "ffmpeg"}
-RECEPTORES = ("ffmpeg", "lowlat", "vlc", "mpv", "mpvsync")
+RECEPTORES = ("ffmpeg", "lowlat", "paced", "vlc", "mpv")
+RELOJ_PUERTO = 8098      # UDP probe of the console's clock (the console has no firewall)
 
 # The session's matrix (plan, task 6). Without ps the variant runs with the state
 # KNULLI leaves (on): the production stream is stopped first, and the daemon restores it.
@@ -73,17 +75,19 @@ DEFAULT_VARIANTS = [
     "udp-antiguo:ts=frames", "udp-nuevo:ts=capture",
     "http-antiguo:mode=http,ts=frames", "http-nuevo:mode=http",
     "tcp-antiguo:mode=tcp,ts=frames", "tcp-nuevo:mode=tcp",
-    # 1b. the same with a player that paces by timestamps, like VLC: the
-    #     ffmpeg receiver decodes as fast as data arrives and doesn't inherit the delay
-    "http-antiguo-sync:mode=http,ts=frames,rx=mpvsync", "http-nuevo-sync:mode=http,rx=mpvsync",
-    "udp-nuevo-sync:rx=mpvsync",
+    # 1b. the same with a receiver that keeps time by the timestamps, like a player (VLC):
+    #     the ffmpeg receiver decodes as fast as data arrives and doesn't inherit the
+    #     delay. (mpv --vo=image doesn't keep time even without --untimed: measured.)
+    "http-antiguo-paced:mode=http,ts=frames,rx=paced", "http-nuevo-paced:mode=http,rx=paced",
+    "udp-nuevo-paced:rx=paced",
     # 2. receivers (new pipeline). VLC isn't measured automatically: its scene
     #    filter with a dummy vout drops frames by itself (measured: 14 of 30 fps,
-    #    "Failed to create video converter"); mpvsync stands in for it as a paced player.
+    #    "Failed to create video converter").
     "rx-lowlat:rx=lowlat", "rx-mpv:rx=mpv",
     "rtp-lowlat:mode=rtp,rx=lowlat", "rtp-mpv:mode=rtp,rx=mpv",
-    # 3. Wi-Fi power save
+    # 3. Wi-Fi power save (in UDP almost no traffic goes to the console; in HTTP, TCP's ACKs)
     "ps-on:rx=lowlat,ps=on", "ps-off:rx=lowlat,ps=off",
+    "ps-on-http:mode=http,rx=lowlat,ps=on", "ps-off-http:mode=http,rx=lowlat,ps=off",
     # 4. priority under load (3 busy loops = an emulator taking 3 cores)
     "carga-nice0:rx=lowlat,load=3,nice=0", "carga-nice5:rx=lowlat,load=3,nice=-5",
     "carga-nice10:rx=lowlat,load=3,nice=-10",
@@ -155,8 +159,13 @@ def receiver_argv(rx, url, mode, out_dir):
     """How each receiver is launched. ffmpeg/lowlat deliver RGB24 to stdout; vlc and
     mpv leave a small PNG for each frame in out_dir."""
     rtp = mode == "rtp"
-    if rx in ("ffmpeg", "lowlat"):
+    if rx in ("ffmpeg", "lowlat", "paced"):
         argv = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "warning"]
+        if rx == "paced":
+            # it reads at the timestamps' pace, like a player: if the stream's timeline
+            # runs ahead (the old catch-up), it falls behind and inherits that delay
+            argv += ["-readrate", "1", "-fflags", "nobuffer",
+                     "-probesize", "500000", "-analyzeduration", "500000"]
         if rx == "lowlat":
             # what ffplay uses in low latency: no demuxer buffer and decoder
             # without delay. Probing: joining a stream that's already running, with
@@ -175,14 +184,11 @@ def receiver_argv(rx, url, mode, out_dir):
                       "--scene-ratio=1", "--scene-width=16", "--scene-height=12",
                       "--scene-prefix=f", "--scene-path=" + out_dir,
                       "--network-caching=100", url]
-    if rx in ("mpv", "mpvsync"):
-        # mpv: each frame as soon as it's decoded (--untimed). mpvsync: waits for each frame's
-        # time, like VLC: it's the one that inherits a timestamp delay.
-        argv = ["mpv", "--no-config", "--profile=low-latency"]
-        if rx == "mpv":
-            argv.append("--untimed")
-        argv += ["--no-audio", "--vo=image", "--vo-image-format=png",
-                 "--vo-image-outdir=" + out_dir, "--vf=scale=16:12"]
+    if rx == "mpv":
+        # each frame as soon as it's decoded. (--vo=image never waits for the timestamps)
+        argv = ["mpv", "--no-config", "--profile=low-latency", "--untimed", "--no-audio",
+                "--vo=image", "--vo-image-format=png", "--vo-image-outdir=" + out_dir,
+                "--vf=scale=16:12"]
         if rtp:
             argv.append("--demuxer-lavf-o-add=protocol_whitelist=[file,udp,rtp]")
         return argv + [url]
@@ -221,8 +227,16 @@ def best_offset(probes):
     return consola - (antes + despues) / 2.0
 
 
+def probe_rtt(probes):
+    """The round trip of the best probe: how far the clock offset can be trusted."""
+    return min(p[2] - p[0] for p in probes)
+
+
 def cpu_percent(ticks0, ticks1, seconds, hz=100):
-    return 100.0 * (ticks1 - ticks0) / hz / seconds if seconds > 0 else 0.0
+    """None if the process wasn't alive (0 ticks or going backwards): it isn't made up."""
+    if seconds <= 0 or ticks0 <= 0 or ticks1 <= 0 or ticks1 < ticks0:
+        return None
+    return 100.0 * (ticks1 - ticks0) / hz / seconds
 
 
 # --- the console ----------------------------------------------------------------
@@ -269,6 +283,17 @@ def ticks(pid):
 a = sys.argv[1:]
 if a[0] == "clock":
     print("%.6f" % time.time())
+elif a[0] == "clock-server":
+    # answers each UDP datagram with the clock: a probe costs one network round trip
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("0.0.0.0", int(a[1]))); s.settimeout(0.5)
+    fin = time.time() + float(a[2])
+    while time.time() < fin:
+        try:
+            d, quien = s.recvfrom(64)
+        except socket.timeout:
+            continue
+        s.sendto(("%.6f" % time.time()).encode(), quien)
 elif a[0] == "status":
     print(json.dumps(daemon("status")))
 elif a[0] == "daemon":
@@ -386,7 +411,7 @@ class Receptor:
         self.rx, self.out_dir, self.llegada = rx, out_dir, None
         self._fin = threading.Event()
         self._log = open(log_path, "w")
-        raw = rx in ("ffmpeg", "lowlat")   # the others leave PNGs in out_dir
+        raw = rx in ("ffmpeg", "lowlat", "paced")   # the others leave PNGs in out_dir
         self.proc = subprocess.Popen(argv, stdout=subprocess.PIPE if raw else subprocess.DEVNULL,
                                      stderr=self._log, start_new_session=True)
         objetivo = self._leer_crudo if raw else self._mirar_imagenes
@@ -467,21 +492,26 @@ def _ronda(consola, v, mi_ip, host, port, trabajo, offset, espera_cliente, asent
     time.sleep(espera_cliente if v["mode"] in ("http", "tcp") else 0.5)
     rx = Receptor(receiver_argv(v["rx"], url, v["mode"], out_dir), v["rx"], out_dir,
                   os.path.join(trabajo, "rx-%s.log" % v["name"]))
-    time.sleep(asentar)
-    cpu_fin = {}
+    roja, llegada, cpu = {}, None, None
     try:
+        # encoder CPU: a fixed 2 s window while settling (the encoder alive and
+        # streaming), not around the marker
+        time.sleep(max(0.0, asentar - 2.5))
+        a0 = json.loads(consola.agente("ticks") or "{}")
+        time.sleep(2.0)
+        a1 = json.loads(consola.agente("ticks") or "{}")
+        if a0.get("t") and a1.get("t"):
+            cpu = cpu_percent(a0["ticks"], a1["ticks"], a1["t"] - a0["t"])
         roja = json.loads(consola.agente("red") or "{}")
         llegada = rx.esperar(15)
-        # before closing the receiver: in http/tcp ffmpeg exits when the client goes away
-        cpu_fin = json.loads(consola.agente("ticks") or "{}")
     finally:
         rx.parar()
         fin = json.loads(consola.agente("round-end") or "{}")
         shutil.rmtree(out_dir, ignore_errors=True)
     r = {"bitrate": fin.get("bitrate", "").replace("kbits/s", ""), "fps": fin.get("fps", ""),
          "drop": fin.get("drop_frames", ""), "dup": fin.get("dup_frames", "")}
-    if roja and cpu_fin.get("t"):
-        r["cpu"] = round(cpu_percent(roja["ticks"], cpu_fin["ticks"], cpu_fin["t"] - roja["t"]), 1)
+    if cpu is not None:
+        r["cpu"] = round(cpu, 1)
     if llegada is None or not roja:
         r["error"] = "the marker didn't arrive" + ("" if fin.get("alive", True) else
                                                  " (ffmpeg died: %s)" % fin.get("log", "").strip()[-120:])
@@ -506,6 +536,42 @@ def _tabla(resultados):
             err = next((x.get("error") for x in d["rondas"] if x.get("error")), "no data")
             lineas.append("%-16s  ERROR: %s" % (nombre, err))
     return "\n".join(lineas)
+
+
+def _medir_reloj(consola, host, n=30):
+    """Console clock - PC clock, with UDP probes (a single network round trip each).
+    If the UDP probe doesn't answer, it falls back to ssh (it skews ~0.2 s: it's flagged)."""
+    consola.ssh("sh", "-c", "setsid nohup python3 /tmp/bench-agent.py clock-server %d 8 "
+                ">/dev/null 2>&1 &" % RELOJ_PUERTO)
+    time.sleep(1.5)
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.settimeout(0.3)
+    sondas = []
+    for _ in range(n):
+        antes = time.time()
+        try:
+            s.sendto(b"t", (host, RELOJ_PUERTO))
+            d, _ = s.recvfrom(64)
+            sondas.append((antes, float(d.decode()), time.time()))
+        except (OSError, ValueError):
+            pass
+        time.sleep(0.05)
+    s.close()
+    if not sondas:
+        sys.stderr.write("bench: the UDP clock probe didn't answer; using ssh (less accurate)\n")
+        for _ in range(5):
+            antes = time.time()
+            sondas.append((antes, float(consola.agente("clock") or "nan"), time.time()))
+        sondas = [x for x in sondas if x[1] == x[1]]
+    return best_offset(sondas), probe_rtt(sondas)
+
+
+def _paso(nombre, funcion, *args):
+    """A cleanup step: if one fails, the rest still run (ES above all)."""
+    try:
+        return funcion(*args)
+    except Exception as exc:  # noqa: BLE001
+        sys.stderr.write("bench: cleanup '%s' failed: %s\n" % (nombre, exc))
 
 
 def main(argv=None):
@@ -543,13 +609,9 @@ def main(argv=None):
         fh.write(AGENTE)
     consola.subir(os.path.join(trabajo, "agent.py"), "/tmp/bench-agent.py")
 
-    sondas = []
-    for _ in range(5):
-        antes = time.time()
-        c = consola.agente("clock")
-        sondas.append((antes, float(c or "nan"), time.time()))
-    offset = best_offset([s for s in sondas if s[1] == s[1]])
-    print("# console %s, PC %s, port %d, clock offset %+.3f s" % (a.host, mi_ip, a.port, offset))
+    offset, rtt = _medir_reloj(consola, a.host)
+    print("# console %s, PC %s, port %d, clock offset %+.3f s (probe of %.1f ms)" % (
+        a.host, mi_ip, a.port, offset, rtt * 1000))
 
     estado = json.loads(consola.agente("status") or "{}")
     ps_original = consola.agente("ps", "get")
@@ -575,13 +637,13 @@ def main(argv=None):
             resultados[v["name"]] = {"variante": v, "rondas": rondas,
                                      "resumen": summarize([r["lat"] for r in rondas if "lat" in r])}
     finally:
-        consola.agente("cleanup")
+        _paso("encoders", consola.agente, "cleanup")
         if ps_original in ("on", "off"):
-            consola.agente("ps", "set", ps_original)
-        consola.agente("es", "restart")
+            _paso("power save", consola.agente, "ps", "set", ps_original)
+        _paso("emulationstation", consola.agente, "es", "restart")
         if estado.get("state") == "on":
-            consola.agente("daemon", "start")
-        consola.ssh("rm", "-rf", "/tmp/bench-agent.py", "/tmp/bench-agent")
+            _paso("stream", consola.agente, "daemon", "start")
+        _paso("agent", consola.ssh, "rm", "-rf", "/tmp/bench-agent.py", "/tmp/bench-agent")
         shutil.rmtree(trabajo, ignore_errors=True)
 
     print()

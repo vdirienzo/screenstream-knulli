@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ScreenStream 0.4.0\n"
 "Report-Msgid-Bugs-To: https://github.com/vdirienzo/screenstream-knulli/issues\n"
-"POT-Creation-Date: 2026-11-28 23:24-0300\n"
+"POT-Creation-Date: 2026-11-29 00:54-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -76,7 +76,7 @@ msgid "RTP + SDP (advanced)"
 msgstr ""
 
 #: console/menu.py:44
-msgid "The lowest delay with mpv or ffplay. Open stream.sdp, it's in the console's shared folder."
+msgid "The lowest delay with mpv or ffplay. Copy stream.sdp from the console's shared folder and open it, or use tools/watch.sh on the PC."
 msgstr ""
 
 #: console/menu.py:55
@@ -310,7 +310,7 @@ msgstr ""
 msgid "Exit"
 msgstr ""
 
-#: console/menu.py:416 console/menu.py:593
+#: console/menu.py:416 console/menu.py:595
 msgid "How to watch"
 msgstr ""
 
@@ -356,7 +356,7 @@ msgstr ""
 msgid "Custom ({fps} fps)"
 msgstr ""
 
-#: console/menu.py:489 console/menu.py:595
+#: console/menu.py:489 console/menu.py:597
 msgid "Back"
 msgstr ""
 
@@ -404,23 +404,27 @@ msgid "1. Connect the TV or PC to the same Wi-Fi network as the console."
 msgstr ""
 
 #: console/menu.py:569
-msgid "2. Open stream.sdp in VLC, mpv or ffplay. It's in the console's shared folder:"
+msgid "2. Copy stream.sdp from the console's shared folder and open it with mpv, ffplay or VLC:"
 msgstr ""
 
-#: console/menu.py:575
+#: console/menu.py:572
+msgid "On a PC with the project: tools/watch.sh --mode rtp"
+msgstr ""
+
+#: console/menu.py:577
 msgid "2. Open this link in VLC:"
 msgstr ""
 
-#: console/menu.py:580
+#: console/menu.py:582
 #, python-brace-format
 msgid "3. If the PC has a firewall, it must let in UDP port {port}."
 msgstr ""
 
-#: console/menu.py:582
+#: console/menu.py:584
 msgid "4. Nothing arrives? Check the Destination in Settings, or announce the device by running this on it:"
 msgstr ""
 
-#: console/menu.py:589
+#: console/menu.py:591
 msgid "3. Only one device can watch at a time."
 msgstr ""
 

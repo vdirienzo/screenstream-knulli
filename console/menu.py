@@ -41,8 +41,8 @@ MODES = (
     ("tcp", N_("TCP (advanced)"),
      N_("Raw H.264 video over TCP, for video players that need it.")),
     ("rtp", N_("RTP + SDP (advanced)"),
-     N_("The lowest delay with mpv or ffplay. Open stream.sdp, it's in the "
-        "console's shared folder.")),
+     N_("The lowest delay with mpv or ffplay. Copy stream.sdp from the console's "
+        "shared folder and open it, or use tools/watch.sh on the PC.")),
 )
 
 # Modes in which the console sends to an IP: they're the ones that need a Destination.
@@ -566,9 +566,11 @@ class Nav:
         ]
         if status.get("mode") == "rtp":
             pasos += [
-                {"text": tr("2. Open stream.sdp in VLC, mpv or ffplay. It's in the "
-                            "console's shared folder:"), "style": "text"},
+                {"text": tr("2. Copy stream.sdp from the console's shared folder and "
+                            "open it with mpv, ffplay or VLC:"), "style": "text"},
                 {"text": url, "style": "code"},
+                {"text": tr("On a PC with the project: tools/watch.sh --mode rtp"),
+                 "style": "text"},
             ]
         else:
             pasos += [
