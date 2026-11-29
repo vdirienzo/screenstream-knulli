@@ -155,13 +155,25 @@ def test_wrap_no_pierde_palabras():
 # --- everything fits, in every language --------------------------------------
 
 
-def _cajas(ops, medir):
+def _cajas(ops, medir, alto=None):
+    """The box of every text: (x0, y0, x1, y1, text).
+
+    alto: the real height of the text (ascender + descender). Without it, the
+    old estimate (int(size * 1.15)) is used: 2 px short for an 18 px text.
+    """
     cajas = []
     for o in ops:
         if o.get("kind") == "text":
             w = medir(o["text"], o["size"], o.get("bold", False))
-            cajas.append((o["x"], o["y"], o["x"] + w, o["y"] + int(o["size"] * 1.15), o["text"]))
+            h = alto(o["size"], o.get("bold", False)) if alto else int(o["size"] * 1.15)
+            cajas.append((o["x"], o["y"], o["x"] + w, o["y"] + h, o["text"]))
     return cajas
+
+
+def _bandas(ops):
+    """The focus bands (the highlighted row): they are drawn on top of the text."""
+    return [(o["y"], o["y"] + o["h"]) for o in ops
+            if o.get("kind") == "rect" and o.get("color") == layout.FOCO]
 
 
 @pytest.mark.parametrize("lang", IDIOMAS)
@@ -203,6 +215,25 @@ def test_ningun_texto_se_corta(lang):
         cortes = []
         layout.build(vista, medir, cortes)
         assert not cortes, "%s %s: doesn't fit %r" % (lang, desc, cortes)
+
+
+@pytest.mark.parametrize("lang", IDIOMAS)
+def test_ningun_texto_queda_a_medias_bajo_una_banda(lang):
+    # the focus band is painted on top of the row: a text that is half inside
+    # it would have its descenders (g, p, y) cut. The box test only compared
+    # text against text, so this could pass.
+    medir = vistas.medida_real() or layout.estimate
+    alto = vistas.alto_real()
+    tr = vistas.traductor(lang)
+    for desc, vista in vistas.todas_las_vistas(tr):
+        ops = layout.build(vista, medir)
+        bandas = _bandas(ops)
+        for x0, y0, x1, y1, t in _cajas(ops, medir, alto):
+            for yb0, yb1 in bandas:
+                dentro = y0 >= yb0 and y1 <= yb1
+                fuera = y1 <= yb0 or y0 >= yb1
+                assert dentro or fuera, \
+                    "%s %s: %r is half under the focus band (%d..%d)" % (lang, desc, t, yb0, yb1)
 
 
 def test_wrap_respeta_el_espacio_de_no_separacion():

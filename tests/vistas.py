@@ -117,6 +117,35 @@ def todas_las_vistas(tr, estados=ESTADOS, avisos=AVISOS):
 
 
 @functools.lru_cache(maxsize=None)
+def alto_real():
+    """The real height of a text (ascender + descender) with the console's font.
+
+    The layout tests used to model it as int(size * 1.15) = 20 px for 18 px,
+    but pygame paints 22 px (ascender 17 + descender 5): the test saw 2 px less
+    than what is on screen, and it never compared the texts against the focus
+    bands, so a band that cut the descenders of the row above passed.
+    """
+    try:
+        from PIL import ImageFont
+    except ImportError:
+        return None
+    rutas = {False: "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+             True: "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"}
+    if not all(os.path.exists(r) for r in rutas.values()):
+        return None
+    cache = {}
+
+    def alto(size, bold=False):
+        clave = (size, bool(bold))
+        if clave not in cache:
+            fuente = ImageFont.truetype(rutas[bold], size)
+            asc, desc = fuente.getmetrics()
+            cache[clave] = asc + desc
+        return cache[clave]
+    return alto
+
+
+@functools.lru_cache(maxsize=None)
 def medida_real():
     """Measures with the real DejaVu font (the one on the console), if PIL is installed."""
     try:
