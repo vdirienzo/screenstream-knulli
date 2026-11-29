@@ -54,7 +54,11 @@ def test_el_sdp_describe_h264_por_rtp():
     assert "m=video 8009 RTP/AVP 96" in sdp
     assert "a=rtpmap:96 H264/90000" in sdp
     assert "a=fmtp:96 packetization-mode=1" in sdp
-    assert "c=IN IP4 10.0.0.2" in sdp
+    # c= is where the media is sent: the receiver itself. With the console's IP, ffmpeg/mpv
+    # tried to listen on an IP that isn't the PC's ("bind failed: Cannot assign
+    # requested address", measured): 0.0.0.0 = listen on any.
+    assert "c=IN IP4 0.0.0.0" in sdp
+    assert "o=- 0 0 IN IP4 10.0.0.2" in sdp
 
 
 def test_rechaza_un_reproductor_desconocido():

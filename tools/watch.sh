@@ -41,7 +41,9 @@ done
 case "$MODE" in udp|http|tcp|rtp) ;; *) die "invalid mode: $MODE (udp|http|tcp|rtp)" ;; esac
 
 sdp() {
-    printf 'v=0\no=- 0 0 IN IP4 %s\ns=ScreenStream\nc=IN IP4 %s\nt=0 0\n' "$HOST" "$HOST"
+    # c= is where the media arrives (this PC): 0.0.0.0 = listen on any interface.
+    # With the console's IP ffmpeg/mpv fail with "bind failed: Cannot assign requested address".
+    printf 'v=0\no=- 0 0 IN IP4 %s\ns=ScreenStream\nc=IN IP4 0.0.0.0\nt=0 0\n' "$HOST"
     printf 'm=video %s RTP/AVP 96\na=rtpmap:96 H264/90000\na=fmtp:96 packetization-mode=1\n' "$PORT"
 }
 

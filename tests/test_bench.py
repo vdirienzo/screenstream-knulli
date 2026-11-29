@@ -51,7 +51,10 @@ def test_las_variantes_por_defecto_son_validas_y_cubren_los_ejes():
     ejes = {(v["ts"], v["mode"]) for v in variantes}
     assert {("frames", "udp"), ("capture", "udp"), ("frames", "http"),
             ("capture", "http"), ("frames", "tcp"), ("capture", "tcp")} <= ejes
-    assert {v["rx"] for v in variantes} >= {"ffmpeg", "lowlat", "vlc", "mpv"}
+    assert {v["rx"] for v in variantes} >= {"ffmpeg", "lowlat", "mpv", "mpvsync"}
+    # the 30 s bug only shows in a player that paces by timestamps
+    ejes_sync = {(v["ts"], v["mode"]) for v in variantes if v["rx"] == "mpvsync"}
+    assert {("frames", "http"), ("capture", "http")} <= ejes_sync
     assert {v["ps"] for v in variantes} >= {"on", "off"}
     assert {v["nice"] for v in variantes if v["load"]} >= {0, -5, -10}
     assert any(v["mode"] == "rtp" for v in variantes)
@@ -100,10 +103,18 @@ def test_el_receptor_ffmpeg_entrega_video_crudo():
 
 def test_el_receptor_de_baja_latencia_es_el_de_ffplay():
     argv = bench.receiver_argv("lowlat", "udp://@:8009", "udp", "/tmp/d")
-    for flag, valor in (("-fflags", "nobuffer"), ("-flags", "low_delay"),
-                        ("-probesize", "32"), ("-analyzeduration", "0")):
+    for flag, valor in (("-fflags", "nobuffer"), ("-flags", "low_delay")):
         assert _sigue(argv, flag, valor)
     assert argv.index("-fflags") < argv.index("-i")
+
+
+def test_el_receptor_de_baja_latencia_sondea_lo_justo_para_saber_el_tamano():
+    # joining a stream that's already running, with -probesize 32 ffmpeg doesn't see an SPS and
+    # starts with no size ("unspecified size", measured): the raw video comes out garbage.
+    # Probing more only delays the start, not the latency (nobuffer/low_delay).
+    argv = bench.receiver_argv("lowlat", "udp://@:8009", "udp", "/tmp/d")
+    assert int(argv[argv.index("-probesize") + 1]) >= 200000
+    assert int(argv[argv.index("-analyzeduration") + 1]) >= 200000
 
 
 def test_rtp_permite_sus_protocolos():
@@ -180,3 +191,10 @@ def test_los_demas_receptores_escriben_en_el_trabajo(tmp_path):
     for rx in ("ffmpeg", "lowlat", "mpv"):
         assert bench.receiver_dir(rx, str(trabajo), vlc_flatpak=True).startswith(str(trabajo))
     assert bench.receiver_dir("vlc", str(trabajo), vlc_flatpak=False).startswith(str(trabajo))
+
+
+def test_mpv_sincronizado_espera_la_hora_de_cada_frame():
+    # like VLC: it paces by timestamps (without --untimed). It's the one that inherits delay
+    argv = bench.receiver_argv("mpvsync", "udp://@:8009", "udp", "/tmp/d")
+    assert "--profile=low-latency" in argv and "--untimed" not in argv
+    assert "--vo=image" in argv

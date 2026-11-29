@@ -64,7 +64,7 @@ PROGRESO = "/tmp/bench-progress.txt"
 
 DEFAULTS = {"ts": "capture", "ps": None, "nice": 0, "load": 0, "mode": "udp",
             "preset": "ultrafast", "fps": 30, "gop": 6, "rx": "ffmpeg"}
-RECEPTORES = ("ffmpeg", "lowlat", "vlc", "mpv")
+RECEPTORES = ("ffmpeg", "lowlat", "vlc", "mpv", "mpvsync")
 
 # The session's matrix (plan, task 6). Without ps the variant runs with the state
 # KNULLI leaves (on): the production stream is stopped first, and the daemon restores it.
@@ -73,8 +73,14 @@ DEFAULT_VARIANTS = [
     "udp-antiguo:ts=frames", "udp-nuevo:ts=capture",
     "http-antiguo:mode=http,ts=frames", "http-nuevo:mode=http",
     "tcp-antiguo:mode=tcp,ts=frames", "tcp-nuevo:mode=tcp",
-    # 2. receivers (new pipeline)
-    "rx-lowlat:rx=lowlat", "rx-vlc:rx=vlc", "rx-mpv:rx=mpv",
+    # 1b. the same with a player that paces by timestamps, like VLC: the
+    #     ffmpeg receiver decodes as fast as data arrives and doesn't inherit the delay
+    "http-antiguo-sync:mode=http,ts=frames,rx=mpvsync", "http-nuevo-sync:mode=http,rx=mpvsync",
+    "udp-nuevo-sync:rx=mpvsync",
+    # 2. receivers (new pipeline). VLC isn't measured automatically: its scene
+    #    filter with a dummy vout drops frames by itself (measured: 14 of 30 fps,
+    #    "Failed to create video converter"); mpvsync stands in for it as a paced player.
+    "rx-lowlat:rx=lowlat", "rx-mpv:rx=mpv",
     "rtp-lowlat:mode=rtp,rx=lowlat", "rtp-mpv:mode=rtp,rx=mpv",
     # 3. Wi-Fi power save
     "ps-on:rx=lowlat,ps=on", "ps-off:rx=lowlat,ps=off",
@@ -152,9 +158,12 @@ def receiver_argv(rx, url, mode, out_dir):
     if rx in ("ffmpeg", "lowlat"):
         argv = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "warning"]
         if rx == "lowlat":
-            # what ffplay uses in low latency: no demuxer buffer, no probing
+            # what ffplay uses in low latency: no demuxer buffer and decoder
+            # without delay. Probing: joining a stream that's already running, with
+            # -probesize 32 ffmpeg doesn't see an SPS and starts with no size (the raw
+            # video comes out garbage); probing more only delays the start.
             argv += ["-fflags", "nobuffer", "-flags", "low_delay",
-                     "-probesize", "32", "-analyzeduration", "0"]
+                     "-probesize", "500000", "-analyzeduration", "500000"]
         if rtp:
             argv += ["-protocol_whitelist", "file,udp,rtp"]
         return argv + ["-i", url, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]
@@ -166,10 +175,14 @@ def receiver_argv(rx, url, mode, out_dir):
                       "--scene-ratio=1", "--scene-width=16", "--scene-height=12",
                       "--scene-prefix=f", "--scene-path=" + out_dir,
                       "--network-caching=100", url]
-    if rx == "mpv":
-        argv = ["mpv", "--no-config", "--profile=low-latency", "--untimed", "--no-audio",
-                "--vo=image", "--vo-image-format=png", "--vo-image-outdir=" + out_dir,
-                "--vf=scale=16:12"]
+    if rx in ("mpv", "mpvsync"):
+        # mpv: each frame as soon as it's decoded (--untimed). mpvsync: waits for each frame's
+        # time, like VLC: it's the one that inherits a timestamp delay.
+        argv = ["mpv", "--no-config", "--profile=low-latency"]
+        if rx == "mpv":
+            argv.append("--untimed")
+        argv += ["--no-audio", "--vo=image", "--vo-image-format=png",
+                 "--vo-image-outdir=" + out_dir, "--vf=scale=16:12"]
         if rtp:
             argv.append("--demuxer-lavf-o-add=protocol_whitelist=[file,udp,rtp]")
         return argv + [url]
@@ -370,7 +383,7 @@ class Receptor:
         self.rx, self.out_dir, self.llegada = rx, out_dir, None
         self._fin = threading.Event()
         self._log = open(log_path, "w")
-        raw = rx in ("ffmpeg", "lowlat")
+        raw = rx in ("ffmpeg", "lowlat")   # the others leave PNGs in out_dir
         self.proc = subprocess.Popen(argv, stdout=subprocess.PIPE if raw else subprocess.DEVNULL,
                                      stderr=self._log, start_new_session=True)
         objetivo = self._leer_crudo if raw else self._mirar_imagenes
