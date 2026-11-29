@@ -380,7 +380,15 @@ def wifi(monkeypatch):
     return estado
 
 
-def test_al_emitir_se_quita_el_ahorro_y_al_parar_se_restaura(daemon, wifi):
+@pytest.fixture
+def daemon_ps(daemon, wifi):
+    """Daemon with the option enabled (by default it's off: see test_sscfg)."""
+    daemon.cfg = dict(daemon.cfg, wifi_powersave_off=True)
+    return daemon
+
+
+def test_al_emitir_se_quita_el_ahorro_y_al_parar_se_restaura(daemon_ps, wifi):
+    daemon = daemon_ps
     daemon.start()
     assert wifi["ps"] is False
     daemon.stop()
@@ -388,26 +396,30 @@ def test_al_emitir_se_quita_el_ahorro_y_al_parar_se_restaura(daemon, wifi):
     assert wifi["llamadas"] == [("wlan0", False), ("wlan0", True)]
 
 
-def test_si_ya_estaba_quitado_no_se_toca(daemon, wifi):
+def test_si_ya_estaba_quitado_no_se_toca(daemon_ps, wifi):
+    daemon = daemon_ps
     wifi["ps"] = False
     daemon.start()
     daemon.stop()
     assert wifi["llamadas"] == []
 
 
-def test_sin_wifi_el_stream_arranca_igual(daemon, wifi):
+def test_sin_wifi_el_stream_arranca_igual(daemon_ps, wifi):
+    daemon = daemon_ps
     wifi["iface"] = None
     assert daemon.start()["ok"]
     assert wifi["llamadas"] == []
 
 
-def test_al_apagar_el_daemon_se_restaura(daemon, wifi):
+def test_al_apagar_el_daemon_se_restaura(daemon_ps, wifi):
+    daemon = daemon_ps
     daemon.start()
     daemon.shutdown()
     assert wifi["ps"] is True
 
 
-def test_reiniciar_deja_el_ahorro_quitado(daemon, wifi):
+def test_reiniciar_deja_el_ahorro_quitado(daemon_ps, wifi):
+    daemon = daemon_ps
     daemon.start()
     daemon.set("fps", 24)
     assert wifi["ps"] is False
@@ -440,3 +452,9 @@ def test_con_prioridad_normal_no_se_toca(daemon):
     daemon.cfg = dict(daemon.cfg, encoder_nice=0)
     daemon.start()
     assert daemon.arrancados[-1].kwargs.get("preexec_fn") is None
+
+
+def test_por_defecto_no_se_toca_el_wifi(daemon, wifi):
+    daemon.start()
+    daemon.stop()
+    assert wifi["llamadas"] == []

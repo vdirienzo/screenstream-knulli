@@ -312,6 +312,9 @@ elif a[0] == "red":
     t0 = time.time()
     with open("/dev/fb0", "wb") as f: f.write(bytes([0, 0, 255, 255]) * (640 * 960))
     print(json.dumps({"t0": t0, "ticks": t_ticks, "t": t_mono}))
+elif a[0] == "ticks":
+    pid = int(open(EST + "/enc").read())
+    print(json.dumps({"ticks": ticks(pid), "t": time.time()}))
 elif a[0] == "round-end":
     pid = int(open(EST + "/enc").read())
     out = {"ticks": ticks(pid), "t": time.time(), "alive": os.path.exists("/proc/%d" % pid)}
@@ -465,17 +468,20 @@ def _ronda(consola, v, mi_ip, host, port, trabajo, offset, espera_cliente, asent
     rx = Receptor(receiver_argv(v["rx"], url, v["mode"], out_dir), v["rx"], out_dir,
                   os.path.join(trabajo, "rx-%s.log" % v["name"]))
     time.sleep(asentar)
+    cpu_fin = {}
     try:
         roja = json.loads(consola.agente("red") or "{}")
         llegada = rx.esperar(15)
+        # before closing the receiver: in http/tcp ffmpeg exits when the client goes away
+        cpu_fin = json.loads(consola.agente("ticks") or "{}")
     finally:
         rx.parar()
         fin = json.loads(consola.agente("round-end") or "{}")
         shutil.rmtree(out_dir, ignore_errors=True)
     r = {"bitrate": fin.get("bitrate", "").replace("kbits/s", ""), "fps": fin.get("fps", ""),
          "drop": fin.get("drop_frames", ""), "dup": fin.get("dup_frames", "")}
-    if roja and fin.get("t"):
-        r["cpu"] = round(cpu_percent(roja["ticks"], fin["ticks"], fin["t"] - roja["t"]), 1)
+    if roja and cpu_fin.get("t"):
+        r["cpu"] = round(cpu_percent(roja["ticks"], cpu_fin["ticks"], cpu_fin["t"] - roja["t"]), 1)
     if llegada is None or not roja:
         r["error"] = "the marker didn't arrive" + ("" if fin.get("alive", True) else
                                                  " (ffmpeg died: %s)" % fin.get("log", "").strip()[-120:])

@@ -2,6 +2,22 @@
 
 ## Sin publicar
 
+### Latencia (medida con el banco nuevo, 2026-11-29)
+
+- **Las marcas de tiempo salen del reloj de captura** (`-use_wallclock_as_timestamps`, sin
+  `setpts=N/fps`). En HTTP/TCP la captura se ponía al día al doble de velocidad tras esperar al
+  reproductor, y VLC heredaba la espera como retraso (más de 30 s). `+initial_discontinuity` hace
+  que el reproductor resincronice cuando un cambio de ajuste reinicia el encoder.
+- **Modo RTP + SDP**: H.264 crudo por RTP; `stream.sdp` en la carpeta compartida. Con mpv, 0,31 s
+  (lo más rápido medido; ~35 ms menos que MPEG-TS).
+- **`tools/watch.sh`**: abre mpv, ffplay o VLC con sus flags de baja latencia.
+- **`tools/bench.py`**: banco de latencia v2. Mide el comando del propio daemon, para ES una sola
+  vez, N rondas por variante, y prueba receptores, power save, prioridad bajo carga y perfiles.
+- `wifi_powersave_off` y `encoder_nice` en `config.json`, **desactivados por defecto** porque el
+  banco no midió mejora suficiente: el power save no cambia la latencia a este bitrate, y subir la
+  prioridad del encoder ahorra ~43 ms bajo carga a costa de CPU del juego.
+- README: hardware real, arquitectura, latencias por receptor, perfiles y ajustes del sistema.
+
 ### Añadido
 
 - **Menús de configuración al estilo de consola**: lista vertical con el valor de cada opción, una

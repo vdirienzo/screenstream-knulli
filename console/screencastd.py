@@ -386,8 +386,8 @@ class Daemon:
 
     # ------------------------------------------------------------------ wifi
     def _quitar_ahorro_wifi(self):
-        """Wi-Fi without power save while streaming (measured: 10-16 -> 27-28 Mbps)."""
-        if not self.cfg.get("wifi_powersave_off", True) or self._ps_previo is not None:
+        """Wi-Fi without power save while streaming, if the setting asks for it (opt-in)."""
+        if not self.cfg.get("wifi_powersave_off", False) or self._ps_previo is not None:
             return
         iface = sswifi.wireless_iface()
         if iface and sswifi.get_power_save(iface) is True:

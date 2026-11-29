@@ -128,13 +128,31 @@ Para desinstalar: `./uninstall.sh`.
 
 Los detalles de la interfaz están en [La interfaz](#la-interfaz).
 
-### 2. En la TV
+### 2. En la TV o el PC
 
-| Reproductor | Qué abrir |
-|---|---|
-| **VLC** | `udp://@:8008` (UDP) o `http://192.168.100.212:8008/stream.ts` (HTTP) |
-| **Kodi** | Fuentes → Red → Añadir URL → `http://192.168.100.212:8008/stream.ts` |
-| **Android TV / Fire TV** | VLC o MX Player → abrir URL |
+En un PC lo más rápido es `tools/watch.sh`, que abre el reproductor con sus flags de baja latencia
+(el primero que encuentre: mpv, ffplay, VLC):
+
+```bash
+tools/watch.sh --mode udp --port 8008                      # mpv, ~0,35 s
+tools/watch.sh --player ffplay --mode udp --port 8008      # ~0,39 s
+tools/watch.sh --mode rtp --host 192.168.100.212           # RTP + SDP, ~0,31 s (lo más rápido)
+tools/watch.sh --player vlc --mode http --print            # solo imprime el comando
+```
+
+A mano (latencias medidas con el banco, de la pantalla de la consola al frame en el PC):
+
+| Reproductor | Comando | Latencia |
+|---|---|---|
+| **mpv** (RTP) | `mpv --profile=low-latency --untimed --demuxer-lavf-o-add=protocol_whitelist=[file,udp,rtp] stream.sdp` | **0,31 s** |
+| **mpv** (UDP) | `mpv --profile=low-latency --untimed udp://@:8008` | 0,35 s |
+| **ffplay** (UDP) | `ffplay -fflags nobuffer -flags low_delay -framedrop -sync ext udp://@:8008` | 0,39 s |
+| **VLC** | `vlc --network-caching=100 udp://@:8008` (o `http://192.168.100.212:8008/stream.ts`) | no medida (ver abajo) |
+| **Kodi** | Fuentes → Red → Añadir URL → `http://192.168.100.212:8008/stream.ts` | — |
+| **Android TV / Fire TV** | VLC o MX Player → abrir la URL | — |
+
+En RTP el reproductor necesita el `stream.sdp`: la consola lo deja en
+`smb://<IP-consola>/share/screenstream/stream.sdp`, y `watch.sh` genera uno equivalente.
 
 Los flags de VLC **importan**: sin ellos, el reproductor mete un segundo de búfer y parece lento.
 
@@ -164,29 +182,79 @@ desde cualquier IP sin discover, a cambio de ~0,5 s más de latencia.
 
 ---
 
-## Latencia medida
+## Rendimiento: qué se midió y qué se eligió
 
-Medido con un marcador de color en el framebuffer (a prueba de artefactos: no depende de los
-timestamps del contenedor ni del búfer del demuxer):
+Todo lo de esta sección sale del banco de latencia (`tools/bench.py`, 2026-11-29, RG40XX-H con
+KNULLI, Wi-Fi de 5 GHz, 3 rondas por variante): un marcador de color puro en el framebuffer y su
+llegada al receptor, sin depender de los timestamps del contenedor.
 
-| Modo | Latencia | Notas |
+### El hardware real
+
+- **Allwinner H700 (familia H616): 4× Cortex-A53 a 1,512 GHz**, 973 MB de RAM, GPU Mali-G31,
+  governor `schedutil`. *(No es un A55/G52: eso es otro SoC.)*
+- **No hay encoder de vídeo por hardware usable**: ffmpeg 7.1.1 lista `h264_v4l2m2m`, pero no
+  hay `/dev/video*` (solo `v4l-subdev*`); el motor Cedar (`/dev/cedar_dev`) requiere la libcedarc
+  propietaria de Allwinner. Se codifica con **libx264 por software**: ~1,1-1,3 núcleos a 30 fps.
+- **Wi-Fi RTL8821CS** (SDIO), 5 GHz, PHY 434 Mbit/s. TCP consola → PC: 10-16 Mbps con el ahorro de
+  energía (lo que deja KNULLI), 27-28 Mbps sin él. El stream usa 2,5-3 Mbps.
+
+### Arquitectura
+
+ffmpeg hace todo el trabajo pesado (captura de `fbdev`, x264 `ultrafast` + `zerolatency`, sin
+B-frames, GOP corto, y el transporte); Python solo lo vigila y habla con el panel. Un encoder en
+Python puro no llega a 30 fps en un A53, y GStreamer no viene en KNULLI: ffmpeg es lo único
+disponible que va en tiempo real. El daemon no está en el camino de los datos: ffmpeg escribe
+directo al transporte (UDP, HTTP, TCP o RTP).
+
+### Latencia por receptor y transporte
+
+| Variante | Latencia (mediana, min-max) | CPU del encoder |
 |---|---|---|
-| **UDP** | **0,85 s** | unicast, WiFi 5 GHz (dos rondas: 0,865 y 0,841) |
-| HTTP | ~1,1 s | con los flags de VLC |
-| TCP | 3,81 s | el búfer del socket guarda segundos de vídeo si la pantalla está quieta |
+| **RTP + mpv** | **0,310 s** (0,301-0,316) | 100 % |
+| UDP (MPEG-TS) + mpv | 0,347 s (0,320-0,355) | 106 % |
+| RTP + ffplay | 0,355 s (0,333-0,357) | 133 % |
+| UDP + ffplay | 0,385 s (0,369-0,388) | 132 % |
+| UDP + ffmpeg sin flags (lo que medía el banco antiguo) | 1,06-1,10 s | — |
 
-El banco también midió que **quitar el filtro `realtime`** del encoder ahorra ~130 ms de forma
-reproducible (0,865 s sin él frente a 0,969 s con él) y sube el fps real de 29,9 a 30,3. Y que el
-**GOP apenas afecta a la latencia** (0,982 / 0,969 / 0,971 s para 4 / 6 / 12): afecta a la
-*recuperación* tras perder un paquete (200 ms en vez de 400) y al bitrate (3568 / 2421 / 1820 kbps).
+- **El receptor es la mayor parte de la latencia**: el mismo stream tarda 1,1 s con ffmpeg sin
+  flags y 0,35 s con mpv. Los "0,85 s" que medía el banco antiguo eran sobre todo su receptor.
+- **RTP ahorra ~35 ms** frente a MPEG-TS (no hay PCR ni búfer del demuxer).
+- **VLC** no se pudo medir automáticamente: su filtro de capturas con salida de vídeo ficticia
+  descarta frames por sí mismo. En una prueba local añade ~0,7 s sobre ffplay incluso con
+  `--network-caching=100`. Para la menor latencia, mpv o ffplay.
+- El objetivo de 80-120 ms no se alcanza con x264 por software a 640×480 en este SoC: la cadena
+  completa (captura a 30 fps, codificación, red, decodificación) se queda en ~0,3 s.
 
-Para reproducir la medición:
+### Perfiles (Configuración → Calidad)
+
+| Perfil | fps / GOP | Latencia | CPU del encoder |
+|---|---|---|---|
+| **Fluida** (máxima fluidez) | 30 / 6 | 0,385 s | 132 % |
+| **Equilibrada** | 24 / 6 | 0,400 s | 122 % |
+| **Ligera** (Wi-Fi lento o juego exigente) | 20 / 10 | 0,458 s | 109 % |
+
+### Ajustes del sistema
+
+- **Ahorro de energía del Wi-Fi** (`wifi_powersave_off` en `config.json`, por defecto `false`).
+  Quitarlo duplica el caudal TCP pero **no cambia la latencia** con este bitrate (0,374 s con y
+  0,376 s sin). Si se activa, el daemon lo quita al emitir y lo restaura al parar.
+- **Prioridad del encoder** (`encoder_nice`, por defecto `0`). Con 3 núcleos ocupados (como un
+  emulador pesado) la latencia sube a 0,50 s; con `-10` baja a 0,46 s, pero el encoder le quita CPU
+  al juego. Por defecto manda el juego.
+- **Las marcas de tiempo salen del reloj de captura** (`-use_wallclock_as_timestamps`): antes cada
+  frame se marcaba 1/fps después del anterior, y tras esperar al reproductor (HTTP/TCP) o tras un
+  atasco del encoder la captura se ponía al día más rápido que el tiempo real. VLC heredaba esa
+  espera como retraso (se llegó a ver más de 30 s). Al reiniciarse el encoder por un cambio de
+  ajuste, `+initial_discontinuity` le dice al reproductor que resincronice.
+- **Firewall del PC**: tiene que dejar entrar el puerto UDP del stream (en RTP también el
+  siguiente, para RTCP). Por ejemplo `sudo ufw allow 8000:8010/udp`.
+
+Para repetir la medición (para EmulationStation unos minutos y lo restaura al terminar):
 
 ```bash
-./tools/measure-latency.sh udp 192.168.100.212 8008
+python3 tools/bench.py --dry-run                     # las variantes y su comando de ffmpeg
+SCREENSTREAM_PASS=linux python3 tools/bench.py       # la sesión completa
 ```
-
-Red de referencia: 2,4 GHz de CPU, salida por UDP a 2,1 Mbit/s.
 
 ---
 
@@ -232,10 +300,18 @@ console/sscfg.py             config.json: carga, validacion, guardado atomico
 console/ssmetrics.py         metricas del encoder (fichero -progress de ffmpeg)
 console/ssclients.py         cliente conectado (parseo de /proc/net/tcp)
 console/ssproto.py           protocolo JSON del socket de control
+console/sswifi.py            ahorro de energia del Wi-Fi (iw)
+console/menu.py              menus del panel (maquina de estados pura)
+console/i18n.py              idiomas (gettext) y console/locale/*.po
 install.sh / uninstall.sh    instalacion por SSH
+tools/watch.sh               abre mpv / ffplay / VLC con baja latencia
+tools/bench.py               banco de latencia v2 (mide el comando del daemon)
 tools/announce.sh            el cliente se anuncia a la consola
-tools/latency-bench.sh       banco de pruebas de latencia
+tools/latency-bench.sh       banco de latencia antiguo (historico)
 tools/red-detector.py        detector del frame rojo (video crudo)
+tools/po2mo.py               compila las traducciones (sin GNU gettext)
+tools/i18n-update.sh         regenera la plantilla de traducciones
+tools/preview.py             dibuja las pantallas del panel en PNG
 tests/                       tests (pytest, en un PC normal)
 ```
 ```
@@ -260,6 +336,17 @@ Detalles que costaron tiempo:
 - El demuxer MPEG-TS de ffmpeg tiene `analyzeduration=5s` por defecto: al medir con ffmpeg como
   receptor aparecen 5 s falsos de latencia.
 - El PCR del MPEG-TS son 33 bits: los timestamps epoch desbordan y dan measurements absurdos.
+- **Con `setpts=N/fps` el reproductor heredaba las esperas**: en HTTP/TCP ffmpeg sondea el
+  framebuffer al arrancar, espera al cliente y la captura se pone al día al doble de velocidad
+  (medido: 15,9 s de vídeo en 9,5 s). Con las marcas del reloj de captura, tiempo real.
+- **Un receptor ffmpeg que vuelca vídeo crudo no va al ritmo de las marcas de tiempo**: decodifica
+  tan rápido como llega, así que no ve un retraso de timestamps. Para eso hace falta un reproductor
+  que vaya a su ritmo (mpv sin `--untimed`, VLC).
+- **En un SDP, `c=` es la dirección donde llega el medio** (el receptor). Con la IP de la consola,
+  ffmpeg y mpv fallan con `bind failed: Cannot assign requested address`.
+- **Con `-probesize 32` un receptor que entra con el stream en marcha no sabe el tamaño** (no ha
+  visto un SPS): ffplay se las arregla, pero ffmpeg a vídeo crudo saca basura.
+- **El VLC de flatpak tiene su propio `/tmp`**: lo que escribe ahí no aparece en el PC.
 - La red de las consolas KNULLI puede ser **WPA2+WPA3**: si no conecta, baja a WPA1+WPA2 o activa
   el servicio experimental `WIRELESS_HYBRID_FIX` en *System Settings → Services*.
 

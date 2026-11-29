@@ -97,14 +97,16 @@ def test_acepta_el_modo_rtp():
     assert clean["mode"] == "rtp" and errors == []
 
 
-def test_por_defecto_se_quita_el_ahorro_de_energia_del_wifi():
+def test_por_defecto_no_se_toca_el_ahorro_de_energia_del_wifi():
+    # measured (bench, 2026-11-29): with ~2.6 Mbps the latency is the same with
+    # power save on or off (0.374 vs 0.376 s): it isn't worth the battery
     clean, errors = sscfg.validate({})
-    assert clean["wifi_powersave_off"] is True
+    assert clean["wifi_powersave_off"] is False
 
 
 def test_wifi_powersave_off_tiene_que_ser_booleano():
     clean, errors = sscfg.validate({"wifi_powersave_off": "si"})
-    assert clean["wifi_powersave_off"] is True and errors
+    assert clean["wifi_powersave_off"] is False and errors
 
 
 def test_la_prioridad_del_encoder_va_de_menos_20_a_19():
@@ -114,3 +116,8 @@ def test_la_prioridad_del_encoder_va_de_menos_20_a_19():
     for malo in (-21, 20, "5", True, 1.5):
         clean, errors = sscfg.validate({"encoder_nice": malo})
         assert clean["encoder_nice"] == sscfg.DEFAULT_CONFIG["encoder_nice"] and errors, malo
+
+
+def test_por_defecto_el_encoder_no_le_quita_cpu_al_juego():
+    # measured under load: nice -10 saves ~43 ms, but it takes CPU from the game
+    assert sscfg.DEFAULT_CONFIG["encoder_nice"] == 0

@@ -1,0 +1,834 @@
+{
+  "offset": 0.18661928176879883,
+  "host": "192.168.100.212",
+  "resultados": {
+    "udp-antiguo": {
+      "variante": {
+        "ts": "frames",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "ffmpeg",
+        "name": "udp-antiguo"
+      },
+      "rondas": [
+        {
+          "bitrate": " 117.6",
+          "fps": "30.26",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 145.6,
+          "lat": 1.074
+        },
+        {
+          "bitrate": " 117.6",
+          "fps": "30.25",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 139.4,
+          "lat": 1.106
+        },
+        {
+          "bitrate": " 117.6",
+          "fps": "30.25",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 144.2,
+          "lat": 1.095
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 1.095,
+        "min": 1.074,
+        "max": 1.106
+      }
+    },
+    "udp-nuevo": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "ffmpeg",
+        "name": "udp-nuevo"
+      },
+      "rondas": [
+        {
+          "bitrate": " 115.6",
+          "fps": "29.79",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 143.1,
+          "lat": 1.055
+        },
+        {
+          "bitrate": " 115.6",
+          "fps": "29.80",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 143.3,
+          "lat": 1.106
+        },
+        {
+          "bitrate": " 115.6",
+          "fps": "29.80",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 147.7,
+          "lat": 1.061
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 1.061,
+        "min": 1.055,
+        "max": 1.106
+      }
+    },
+    "http-antiguo": {
+      "variante": {
+        "ts": "frames",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "http",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "ffmpeg",
+        "name": "http-antiguo"
+      },
+      "rondas": [
+        {
+          "bitrate": " 123.5",
+          "fps": "41.87",
+          "drop": "0",
+          "dup": "0",
+          "cpu": -149.1,
+          "lat": 0.887
+        },
+        {
+          "bitrate": " 117.2",
+          "fps": "42.03",
+          "drop": "0",
+          "dup": "0",
+          "cpu": -149.0,
+          "lat": 0.848
+        },
+        {
+          "bitrate": " 119.6",
+          "fps": "41.63",
+          "drop": "0",
+          "dup": "0",
+          "cpu": -103.3,
+          "lat": 0.631
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.848,
+        "min": 0.631,
+        "max": 0.887
+      }
+    },
+    "http-nuevo": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "http",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "ffmpeg",
+        "name": "http-nuevo"
+      },
+      "rondas": [
+        {
+          "bitrate": "  84.0",
+          "fps": "29.83",
+          "drop": "0",
+          "dup": "0",
+          "cpu": -101.3,
+          "lat": 1.225
+        },
+        {
+          "bitrate": "  84.0",
+          "fps": "29.87",
+          "drop": "0",
+          "dup": "0",
+          "cpu": -102.8,
+          "lat": 1.214
+        },
+        {
+          "bitrate": "  84.3",
+          "fps": "29.79",
+          "drop": "0",
+          "dup": "0",
+          "cpu": -106.5,
+          "lat": 1.145
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 1.214,
+        "min": 1.145,
+        "max": 1.225
+      }
+    },
+    "tcp-antiguo": {
+      "variante": {
+        "ts": "frames",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "tcp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "ffmpeg",
+        "name": "tcp-antiguo"
+      },
+      "rondas": [
+        {
+          "bitrate": "  53.5",
+          "fps": "42.04",
+          "drop": "0",
+          "dup": "0",
+          "cpu": -152.4,
+          "lat": 0.803
+        },
+        {
+          "bitrate": "  52.7",
+          "fps": "42.07",
+          "drop": "0",
+          "dup": "0",
+          "cpu": -150.9,
+          "lat": 0.84
+        },
+        {
+          "bitrate": "  57.2",
+          "fps": "41.84",
+          "drop": "0",
+          "dup": "0",
+          "cpu": -151.2,
+          "lat": 0.918
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.84,
+        "min": 0.803,
+        "max": 0.918
+      }
+    },
+    "tcp-nuevo": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "tcp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "ffmpeg",
+        "name": "tcp-nuevo"
+      },
+      "rondas": [
+        {
+          "bitrate": "  37.7",
+          "fps": "29.82",
+          "drop": "0",
+          "dup": "0",
+          "cpu": -109.7,
+          "lat": 0.872
+        },
+        {
+          "bitrate": "  37.3",
+          "fps": "29.83",
+          "drop": "0",
+          "dup": "0",
+          "cpu": -110.2,
+          "lat": 0.866
+        },
+        {
+          "bitrate": "  38.1",
+          "fps": "29.80",
+          "drop": "0",
+          "dup": "0",
+          "cpu": -108.6,
+          "lat": 0.891
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.872,
+        "min": 0.866,
+        "max": 0.891
+      }
+    },
+    "rx-lowlat": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "lowlat",
+        "name": "rx-lowlat"
+      },
+      "rondas": [
+        {
+          "bitrate": " 115.7",
+          "fps": "29.90",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 145.1,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": " 115.7",
+          "fps": "29.93",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 149.2,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": " 119.7",
+          "fps": "29.94",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 147.6,
+          "error": "the marker didn't arrive"
+        }
+      ],
+      "resumen": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    "rx-vlc": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "vlc",
+        "name": "rx-vlc"
+      },
+      "rondas": [
+        {
+          "bitrate": " 115.7",
+          "fps": "29.88",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 145.7,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": " 115.7",
+          "fps": "29.87",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 147.2,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": " 115.7",
+          "fps": "29.87",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 145.7,
+          "error": "the marker didn't arrive"
+        }
+      ],
+      "resumen": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    "rx-mpv": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "mpv",
+        "name": "rx-mpv"
+      },
+      "rondas": [
+        {
+          "bitrate": " 115.3",
+          "fps": "29.57",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 105.5,
+          "lat": 0.316
+        },
+        {
+          "bitrate": " 115.3",
+          "fps": "29.58",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 111.7,
+          "lat": 0.315
+        },
+        {
+          "bitrate": " 115.3",
+          "fps": "29.58",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 104.2,
+          "lat": 0.304
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.315,
+        "min": 0.304,
+        "max": 0.316
+      }
+    },
+    "rtp-lowlat": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "rtp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "lowlat",
+        "name": "rtp-lowlat"
+      },
+      "rondas": [
+        {
+          "bitrate": "  54.5",
+          "fps": "29.58",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 102.0,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": "  54.5",
+          "fps": "29.57",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 99.3,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": "  51.7",
+          "fps": "29.61",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 107.1,
+          "error": "the marker didn't arrive"
+        }
+      ],
+      "resumen": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    "rtp-mpv": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "rtp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "mpv",
+        "name": "rtp-mpv"
+      },
+      "rondas": [
+        {
+          "bitrate": "  58.1",
+          "fps": "29.88",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 146.4,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": "  54.1",
+          "fps": "29.88",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 148.5,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": "  54.1",
+          "fps": "29.88",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 148.5,
+          "error": "the marker didn't arrive"
+        }
+      ],
+      "resumen": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    "ps-on": {
+      "variante": {
+        "ts": "capture",
+        "ps": "on",
+        "nice": 0,
+        "load": 0,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "lowlat",
+        "name": "ps-on"
+      },
+      "rondas": [
+        {
+          "bitrate": " 117.1",
+          "fps": "29.90",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 147.5,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": " 118.1",
+          "fps": "29.93",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 146.9,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": " 115.7",
+          "fps": "29.90",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 146.1,
+          "error": "the marker didn't arrive"
+        }
+      ],
+      "resumen": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    "ps-off": {
+      "variante": {
+        "ts": "capture",
+        "ps": "off",
+        "nice": 0,
+        "load": 0,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "lowlat",
+        "name": "ps-off"
+      },
+      "rondas": [
+        {
+          "bitrate": " 115.7",
+          "fps": "29.90",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 146.3,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": " 115.7",
+          "fps": "29.90",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 145.6,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": " 115.7",
+          "fps": "29.94",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 148.7,
+          "error": "the marker didn't arrive"
+        }
+      ],
+      "resumen": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    "carga-nice0": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 3,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "lowlat",
+        "name": "carga-nice0"
+      },
+      "rondas": [
+        {
+          "bitrate": " 115.5",
+          "fps": "29.85",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 89.0,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": " 115.8",
+          "fps": "29.85",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 88.9,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": " 115.8",
+          "fps": "29.92",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 89.0,
+          "error": "the marker didn't arrive"
+        }
+      ],
+      "resumen": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    "carga-nice5": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": -5,
+        "load": 3,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "lowlat",
+        "name": "carga-nice5"
+      },
+      "rondas": [
+        {
+          "bitrate": " 115.6",
+          "fps": "29.86",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 89.2,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": " 115.8",
+          "fps": "29.81",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 90.0,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": " 116.6",
+          "fps": "29.92",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 90.3,
+          "error": "the marker didn't arrive"
+        }
+      ],
+      "resumen": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    "carga-nice10": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": -10,
+        "load": 3,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "lowlat",
+        "name": "carga-nice10"
+      },
+      "rondas": [
+        {
+          "bitrate": " 115.8",
+          "fps": "29.93",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 90.0,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": " 115.7",
+          "fps": "29.88",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 90.7,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": " 117.2",
+          "fps": "29.82",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 90.2,
+          "error": "the marker didn't arrive"
+        }
+      ],
+      "resumen": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    "equilibrada": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 24,
+        "gop": 6,
+        "rx": "lowlat",
+        "name": "equilibrada"
+      },
+      "rondas": [
+        {
+          "bitrate": "  93.1",
+          "fps": "23.90",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 139.0,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": "  93.2",
+          "fps": "23.94",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 142.1,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": "  93.1",
+          "fps": "23.90",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 137.1,
+          "error": "the marker didn't arrive"
+        }
+      ],
+      "resumen": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    },
+    "ligera": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 20,
+        "gop": 10,
+        "rx": "lowlat",
+        "name": "ligera"
+      },
+      "rondas": [
+        {
+          "bitrate": "  78.1",
+          "fps": "19.94",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 124.2,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": "  78.1",
+          "fps": "19.90",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 123.6,
+          "error": "the marker didn't arrive"
+        },
+        {
+          "bitrate": "  78.1",
+          "fps": "19.90",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 123.6,
+          "error": "the marker didn't arrive"
+        }
+      ],
+      "resumen": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      }
+    }
+  }
+}
