@@ -25,13 +25,26 @@ DEFAULT_CONFIG = {
     "gop": 6,
     "preset": "ultrafast",
     "swap_ab": False,
+    # idioma del panel: "auto" sigue al de la consola (knulli.conf)
+    "language": "auto",
+    # turn off Wi-Fi power save while streaming. Measured (bench, 2026-11-29,
+    # static screen): in UDP the latency is the same (0.183 vs 0.179 s); in HTTP it
+    # saves ~22 ms and doubles TCP throughput. Opt-in: it costs battery.
+    "wifi_powersave_off": False,
+    # encoder priority (nice): negative = more priority than the game.
+    # Measured with 3 cores busy: raising it didn't improve the latency
+    # (0.345 / 0.438 / 0.451 s with 0 / -5 / -10). Default 0: the game keeps its CPU.
+    "encoder_nice": 0,
 }
 
-MODES = ("udp", "http", "tcp")
+MODES = ("udp", "http", "tcp", "rtp")
 PRESETS = ("ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow")
 PORT_RANGE = (1, 65535)
 FPS_RANGE = (5, 60)
 GOP_RANGE = (1, 60)
+NICE_RANGE = (-20, 19)
+# los mismos que i18n.SUPPORTED, mas "auto" (un test lo comprueba)
+LANGUAGES = ("auto", "en", "es-419", "pt-BR", "fr")
 
 
 def _is_int(value):
@@ -104,6 +117,24 @@ def validate(cfg):
         errors.append("swap_ab no es booleano: %r" % (swap_ab,))
         swap_ab = out["swap_ab"]
     out["swap_ab"] = swap_ab
+
+    wifi_ps = cfg.get("wifi_powersave_off", out["wifi_powersave_off"])
+    if not isinstance(wifi_ps, bool):
+        errors.append("wifi_powersave_off no es booleano: %r" % (wifi_ps,))
+        wifi_ps = out["wifi_powersave_off"]
+    out["wifi_powersave_off"] = wifi_ps
+
+    nice = cfg.get("encoder_nice", out["encoder_nice"])
+    if not _is_int(nice) or not (NICE_RANGE[0] <= nice <= NICE_RANGE[1]):
+        errors.append("encoder_nice invalido: %r" % (nice,))
+        nice = out["encoder_nice"]
+    out["encoder_nice"] = nice
+
+    language = cfg.get("language", out["language"])
+    if language not in LANGUAGES:
+        errors.append("language invalido: %r" % (language,))
+        language = out["language"]
+    out["language"] = language
 
     return out, errors
 

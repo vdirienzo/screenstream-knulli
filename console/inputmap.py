@@ -18,7 +18,10 @@ kernel en crudo.
 Vive en la consola en: /userdata/screenstream/inputmap.py
 """
 
+from i18n import N_
+
 # Constantes de pygame (medidas en la consola: pygame 2.5.2).
+JOY_AXISMOTION = 1536
 JOY_HAT_MOTION = 1538
 JOY_BUTTON_DOWN = 1539
 JOY_BUTTON_UP = 1540
@@ -45,13 +48,46 @@ BUTTONS = {
 HAT = {1: "up", 2: "right", 4: "down", 8: "left"}
 _HAT_PRIORITY = ((1, "up"), (2, "right"), (4, "down"), (8, "left"))
 
+# Como se llama en la consola cada boton (solo para el diagnostico).
+ETIQUETAS_BOTON = {
+    3: "A", 4: "B", 5: "Y", 6: "X", 7: "L1", 8: "R1", 9: "SELECT",
+    10: "START", 11: "FN", 12: "L3", 13: "L2", 14: "R2", 15: "R3",
+}
+
+# Below this, an axis movement is noise (the stick at rest is never 0.0).
+ZONA_MUERTA = 0.5
+
+# The D-pad directions, for the diagnostics (translated on draw).
+DIRECCIONES = {"up": N_("D-pad up"), "down": N_("D-pad down"),
+               "left": N_("D-pad left"), "right": N_("D-pad right")}
+
 
 def _hat_name(value):
-    if value in HAT:
-        return HAT[value]
-    for mask, name in _HAT_PRIORITY:
-        if value & mask:
-            return name
+    """Direccion de la cruceta a partir del valor del evento.
+
+    En pygame 2 el hat llega como tupla (x, y): y positivo es ARRIBA y x
+    negativo es IZQUIERDA (medido en la consola). En pygame 1 era una
+    mascara SDL_HAT_*; se sigue aceptando por si acaso.
+    """
+    if value is None:
+        return None
+    if isinstance(value, (tuple, list)):
+        if len(value) < 2:
+            return None
+        x, y = value[0], value[1]
+        if y == 1:
+            return "up"
+        if y == -1:
+            return "down"
+        if x == 1:
+            return "right"
+        if x == -1:
+            return "left"
+        return None
+    if isinstance(value, int):
+        for mask, name in _HAT_PRIORITY:
+            if value & mask:
+                return name
     return None
 
 
@@ -60,13 +96,16 @@ def map_event(event_type, button, value, hat, swap_ab=False):
 
     event_type: uno de los JOY_* de pygame
     button:    event.button (para JOYBUTTONDOWN)
-    value:     event.value (1 = pulsado; en el hat, la mascara de direccion)
+    value:     event.value. En pygame 2 el evento de boton NO lo trae (None)
+               y el de la cruceta es una tupla (x, y)
     hat:       event.hat
     swap_ab:   invierte confirmar y atras (red de seguridad si un firmware
                mapea A/B al reves)
     """
     if event_type == JOY_BUTTON_DOWN:
-        if value != 1:
+        # pygame 1 mandaba value=1 al pulsar y value=0 al soltar. En pygame 2
+        # el atributo no existe: None significa "pulsado".
+        if isinstance(value, int) and value == 0:
             return None
         name = BUTTONS.get(button)
     elif event_type == JOY_HAT_MOTION:
@@ -82,3 +121,63 @@ def map_event(event_type, button, value, hat, swap_ab=False):
         elif name == "b":
             name = "a"
     return name
+
+
+class Mandos:
+    """Guarda los mandos abiertos mientras la app viva.
+
+    En pygame 2, cuando el objeto Joystick se destruye, pygame cierra el mando
+    (SDL_JoystickClose) y SDL deja de mandar sus eventos. Hacer
+    "pygame.joystick.Joystick(i).init()" sin guardar el objeto lo cierra al
+    acabar la linea: la app no oye ningun boton (medido en la consola: el
+    proceso no tenia /dev/input/event1 abierto).
+
+    abrir_joystick: pygame.joystick.Joystick (se inyecta para testearlo sin
+    pygame).
+    """
+
+    def __init__(self, abrir_joystick):
+        self._abrir_joystick = abrir_joystick
+        self._abiertos = {}
+
+    def abrir(self, indice):
+        joy = self._abrir_joystick(indice)
+        joy.init()
+        # por instance_id: el mismo mando llega al arrancar y en JOYDEVICEADDED
+        self._abiertos[joy.get_instance_id()] = joy
+        return joy
+
+    def __len__(self):
+        return len(self._abiertos)
+
+
+def describe_event(event_type, button=0, value=None, hat=0, axis=0, tr=None):
+    """Describes the event in words: for the on-screen diagnostics.
+
+    That way the button map can be checked on the console itself, without
+    having to look at a log. tr translates it (by default, English).
+    """
+    if tr is None:
+        tr = _sin_traducir
+    if event_type == JOY_BUTTON_DOWN:
+        etiqueta = ETIQUETAS_BOTON.get(button, "?")
+        return tr("Button {n} ({label})").format(n=button, label=etiqueta)
+    if event_type == JOY_HAT_MOTION:
+        direccion = _hat_name(value)
+        if direccion is None:
+            return tr("D-pad centered")
+        # whole texts, not fragments: each language puts the direction its own way
+        return tr(DIRECCIONES[direccion])
+    if event_type == JOY_AXISMOTION:
+        # dead zone: the stick's noise is not a press
+        try:
+            if abs(float(value)) < ZONA_MUERTA:
+                return ""
+        except (TypeError, ValueError):
+            return ""
+        return tr("Axis {n} = {value}").format(n=axis, value=round(float(value), 2))
+    return ""
+
+
+def _sin_traducir(msgid):
+    return msgid

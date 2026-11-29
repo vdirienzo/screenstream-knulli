@@ -20,17 +20,18 @@ os.environ.setdefault("SDL_NOMOUSE", "1")
 
 import pygame  # noqa: E402  (despues de SDL_NOMOUSE)
 
+import i18n  # noqa: E402
 import inputmap  # noqa: E402
-import ipedit  # noqa: E402
 import layout  # noqa: E402
+import menu  # noqa: E402
 import uiactions  # noqa: E402
+from i18n import N_  # noqa: E402
 
 SOCK_PATH = "/var/run/screenstream.sock"
 DAEMON_PATH = "/userdata/screenstream/screencastd.py"
 FUENTE_NEGRITA = "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf"
 FUENTE_NORMAL = "/usr/share/fonts/dejavu/DejaVuSans.ttf"
 POLL = 0.4
-MARGEN = 24
 
 
 class Cliente:
@@ -95,253 +96,197 @@ class App:
         self.cliente = Cliente()
         self.status = {"state": "off", "mode": "udp", "port": 8008,
                        "console_ip": "", "target": ""}
-        self.seleccion = "mode"
-        self.ayuda = False
-        self.diagnostico = False
-        self.editor = None
-        self.mensaje = None
-        self.mensaje_hasta = 0.0
-        self.ultimo_estado = None
+        self.clients = []
+        self.nav = menu.Nav()
+        self.aviso_actual = None        # (msgid, args, kind): translated on draw
+        self.aviso_hasta = 0.0
         self.running = True
         self.fuentes = {}
         self.mandos = 0
+        self.joysticks = None  # inputmap.Mandos, created in run()
+        self.screen = None     # created in run()
         self.daemon_caido = False
+        self.ultimo_mando = None
+        # the console's language is read once: ES doesn't pass LANG to the panel
+        self.system_lang = i18n.system_language()
+        self.tr = i18n.translator(i18n.resolve("auto", self.system_lang))
+        # with SCREENSTREAM_LOG=<file> every event that arrives is dumped:
+        # useful for checking the button map on the console itself
+        self.log_eventos = os.environ.get("SCREENSTREAM_LOG", "")
 
     # ------------------------------------------------------------- daemon
     def refrescar(self):
         datos = self.cliente.ask({"cmd": "status"})
         if datos is None:
-            # no se pisa el estado entero: se perderia el resto de campos
-            self.status = dict(self.status, state="error",
+            # the whole status isn't overwritten: the rest of the fields would be lost
+            self.status = dict(self.status, state="error", error_code="daemon_down",
                                last_error="el daemon no responde")
             self.daemon_caido = True
         else:
             self.status = datos
             self.daemon_caido = False
+        # the announced devices only matter inside the menus
+        if not self.daemon_caido and self.nav.top["screen"] != menu.HOME:
+            r = self.cliente.ask({"cmd": "clients"})
+            self.clients = r.get("clients", []) if r else []
+        self.ajustar_idioma()
+
+    def ajustar_idioma(self):
+        lang = i18n.resolve(self.status.get("language", "auto"), self.system_lang)
+        if lang != self.tr.lang:
+            self.tr = i18n.translator(lang)
+            self.fuentes = {}
 
     def arrancar_daemon(self):
-        """El daemon no esta: se lanza y se reintenta."""
+        """The daemon isn't there: it's launched and retried."""
         try:
             subprocess.Popen([sys.executable, DAEMON_PATH],
                              start_new_session=True,
                              stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL)
         except OSError as exc:
-            self.aviso("NO SE PUDO ARRANCAR: " + str(exc))
+            self.aviso(N_("Could not start the service: {detail}"), {"detail": exc}, "error")
             return
-        self.aviso("ARRANCANDO EL DAEMON...")
+        self.aviso(N_("Starting the service…"))
+        # the wait blocks the loop: it's drawn now so the notice shows
+        if self.screen is not None:
+            self.dibujar(self.screen, self.vista())
         for _ in range(20):
             time.sleep(0.5)
             if self.cliente.connect():
                 self.daemon_caido = False
                 self.refrescar()
-                self.aviso("DAEMON LISTO")
+                self.aviso(N_("Service ready"))
                 return
-        self.aviso("EL DAEMON NO ARRANCA")
+        self.aviso(N_("The service did not start."), kind="error")
 
     def toggle_stream(self):
         if self.daemon_caido:
             self.arrancar_daemon()
             return
-        estado = self.status.get("state")
-        if estado == "on":
+        if self.status.get("state") == "on":
             r = self.cliente.ask({"cmd": "stop"})
-            self.aviso("STREAMING OFF" if r else "ERROR AL PARAR")
+            if r:
+                self.aviso(N_("Streaming stopped"))
+            else:
+                self.aviso(N_("Could not stop the stream."), kind="error")
         else:
             r = self.cliente.ask({"cmd": "start"})
             if r and r.get("ok"):
-                self.aviso("STREAMING ON")
+                self.aviso(N_("Streaming started"))
+            elif r and r.get("error_code") in menu.ERRORS:
+                self.aviso(menu.ERRORS[r["error_code"]],
+                           {"port": self.status.get("port", "")}, "error")
             elif r:
-                self.aviso("ERROR: " + str(r.get("error", "desconocido")))
+                self.aviso(N_("Error: {detail}"), {"detail": r.get("error", "?")}, "error")
             else:
                 self.arrancar_daemon()
                 return
         self.refrescar()
 
-    def aviso(self, texto):
-        self.mensaje = texto
-        self.mensaje_hasta = time.time() + 2.0
-
-    # ---------------------------------------------------------- controles
-    def campos(self):
-        return list(layout.FIELDS)
-
-    def mover(self, delta):
-        campos = self.campos()
-        try:
-            i = campos.index(self.seleccion)
-        except ValueError:
-            i = 0
-        self.seleccion = campos[(i + delta) % len(campos)]
-
-    def cambiar(self, delta):
-        clave = self.seleccion
-        if clave == "mode":
-            modos = ["udp", "http", "tcp"]
-            actual = self.status.get("mode", "udp")
-            i = modos.index(actual) if actual in modos else 0
-            self.enviar(clave, modos[(i + delta) % len(modos)])
-        elif clave == "port":
-            self.enviar(clave, max(1, min(65535, int(self.status.get("port", 8008)) + delta)))
-        elif clave == "fps":
-            self.enviar(clave, max(5, min(60, int(self.status.get("fps", 30)) + delta)))
-        elif clave == "gop":
-            self.enviar(clave, max(1, min(60, int(self.status.get("gop", 6)) + delta)))
-        elif clave == "target":
-            self.cambiar_destino(delta)
-
-    def cambiar_destino(self, delta):
-        """Alterna entre la IP actual y los clientes que se han anunciado."""
-        opciones = []
-        actual = self.status.get("target")
-        if actual:
-            opciones.append(actual)
-        r = self.cliente.ask({"cmd": "clients"})
-        if r:
-            for c in r.get("clients", []):
-                ip = c.get("ip")
-                if ip and ip not in opciones:
-                    opciones.append(ip)
-        if not opciones:
-            self.aviso("NO HAY CLIENTES ANUNCIADOS")
-            return
-        try:
-            i = opciones.index(actual)
-        except ValueError:
-            i = 0
-        self.enviar("target", opciones[(i + delta) % len(opciones)])
-
-    def enviar(self, clave, valor):
-        r = self.cliente.ask({"cmd": "set", "key": clave, "value": valor})
+    def enviar(self, valores):
+        """Saves several settings at once: the daemon restarts the encoder once."""
+        r = self.cliente.ask({"cmd": "set", "values": valores})
         if r is None:
             self.daemon_caido = True
-            self.aviso("EL DAEMON NO RESPONDE")
+            self.aviso(menu.ERRORS["daemon_down"], kind="error")
             return
-        if not r.get("ok"):
-            self.aviso("ERROR: " + str(r.get("error", "")))
+        if r.get("ok"):
+            self.aviso(N_("Saved"))
+        else:
+            self.aviso(N_("Could not save the change: {detail}"),
+                       {"detail": r.get("error", "")}, "error")
         self.refrescar()
 
-    # ------------------------------------------------------- editor de IP
-    def abrir_editor(self):
-        ip = self.status.get("target") or "0.0.0.0"
-        if ipedit.parse_ip(ip) is None:
-            self.aviso("LA IP ACTUAL NO ES VALIDA")
-            return
-        self.editor = {"ip": ip, "index": 0}
+    def aviso(self, msgid, args=None, kind="info"):
+        self.aviso_actual = (msgid, args or {}, kind)
+        self.aviso_hasta = time.time() + 2.5
 
-    def editor_mover(self, delta):
-        if self.editor is None:
-            return
-        self.editor["index"] = max(0, min(3, self.editor["index"] + delta))
-
-    def editor_valor(self, delta):
-        if self.editor is None:
-            return
-        self.editor["ip"] = ipedit.bump_octet(self.editor["ip"],
-                                              self.editor["index"], delta)
-
-    def editor_confirmar(self):
-        if self.editor is None:
-            return
-        self.enviar("target", self.editor["ip"])
-        self.editor = None
-
-    def editor_cancelar(self):
-        self.editor = None
-
-    # ------------------------------------------------------------ dibujo
-    def fuente(self, path, size):
-        clave = (path, size)
+    # ------------------------------------------------------------ drawing
+    def fuente(self, bold, size):
+        clave = (bold, size)
         if clave not in self.fuentes:
             try:
-                self.fuentes[clave] = pygame.font.Font(path, size)
+                self.fuentes[clave] = pygame.font.Font(
+                    FUENTE_NEGRITA if bold else FUENTE_NORMAL, size)
             except (OSError, pygame.error):
                 self.fuentes[clave] = pygame.font.Font(None, size)
         return self.fuentes[clave]
 
-    def dibujar(self, screen):
-        screen.fill(layout.FONDO)
-        estado = dict(self.status)
-        if self.diagnostico:
-            extra = ("frames %s  dup %s  drop %s  reinicios %s  uptime %ss  "
-                     "mandos %s" % (
-                         estado.get("frame", 0), estado.get("dup_frames", 0),
-                         estado.get("drop_frames", 0),
-                         estado.get("encoder_restarts", 0),
-                         estado.get("uptime_s", 0), self.mandos))
-            estado["last_error"] = estado.get("last_error") or extra
+    def medir(self, text, size, bold=False):
+        """The real width of a text: layout uses it to fit the translations."""
+        return self.fuente(bold, size).size(text)[0]
 
-        if self.editor is not None:
-            ops = layout.build_editor_view(self.editor["ip"],
-                                           self.editor["index"], estado)
-        else:
-            ops = layout.build_view(estado, self.seleccion, self.ayuda)
+    def texto_diag(self):
+        e = self.status
+        return self.tr("frames {frames} · dup {dup} · drop {drop} · restarts {restarts} · "
+                       "uptime {uptime} s · gamepads {pads} · last: {last}").format(
+            frames=e.get("frame", 0), dup=e.get("dup_frames", 0),
+            drop=e.get("drop_frames", 0), restarts=e.get("encoder_restarts", 0),
+            uptime=e.get("uptime_s", 0), pads=self.mandos,
+            last=self.ultimo_mando or "-")
 
-        for op in ops:
-            kind = op.get("kind")
-            if kind == "rect":
-                if op.get("fill"):
-                    pygame.draw.rect(screen, op["color"],
-                                     pygame.Rect(op["x"], op["y"], op["w"], op["h"]))
-                else:
-                    pygame.draw.rect(screen, op["color"],
-                                     pygame.Rect(op["x"], op["y"], op["w"], op["h"]),
-                                     op.get("width", 2))
-            elif kind == "text":
-                fuente = self.fuente(FUENTE_NEGRITA if op.get("size", 18) >= 20
-                                     else FUENTE_NORMAL, op.get("size", 18))
-                color = layout.VERDE if op.get("selected") else op.get("color", layout.TEXTO)
-                surface = fuente.render(op["text"], True, color)
-                screen.blit(surface, (op["x"], op["y"]))
+    def vista(self):
+        aviso = self.aviso_actual if time.time() < self.aviso_hasta else None
+        return self.nav.view(self.status, self.clients, self.tr,
+                             system_lang=self.system_lang, notice=aviso,
+                             diag_text=self.texto_diag() if self.nav.diag else None)
 
-        if self.mensaje and time.time() < self.mensaje_hasta:
-            fuente = self.fuente(FUENTE_NEGRITA, 26)
-            surface = fuente.render(self.mensaje, True, layout.VERDE)
-            screen.blit(surface, (MARGEN, 410))
+    def dibujar(self, screen, vista):
+        for op in layout.build(vista, self.medir):
+            if op["kind"] == "rect":
+                caja = pygame.Rect(op["x"], op["y"], op["w"], op["h"])
+                ancho = 0 if op.get("fill") else op.get("width", 2)
+                pygame.draw.rect(screen, op["color"], caja, ancho,
+                                 border_radius=op.get("radius", 0))
+            elif op["kind"] == "text":
+                fuente = self.fuente(op.get("bold", False), op.get("size", 18))
+                screen.blit(fuente.render(op["text"], True, op["color"]), (op["x"], op["y"]))
         pygame.display.flip()
 
-    # ------------------------------------------------------------- bucle
-    def acciones(self, event):
-        swap = bool(self.status.get("swap_ab"))
-        accion = inputmap.map_event(event.type,
-                                     getattr(event, "button", 0),
-                                     getattr(event, "value", 0),
-                                     getattr(event, "hat", 0),
-                                     swap)
-        if accion is None:
+    # ------------------------------------------------------------- loop
+    def volcar_evento(self, event, accion):
+        """Writes the event to the diagnostics log (if there is one)."""
+        if not self.log_eventos:
             return
-        nombre = uiactions.accion_de(accion)
+        try:
+            with open(self.log_eventos, "a") as f:
+                f.write("%s type=%d boton=%s valor=%r hat=%s eje=%s accion=%s\n" % (
+                    time.strftime("%H:%M:%S"), event.type,
+                    getattr(event, "button", "-"), getattr(event, "value", "-"),
+                    getattr(event, "hat", "-"), getattr(event, "axis", "-"),
+                    accion))
+        except OSError:
+            pass
+
+    def acciones(self, event):
+        # in pygame 2 the button event doesn't carry 'value' and the D-pad one
+        # carries it as a tuple (x, y): that's why the missing value is None and not 0
+        valor = getattr(event, "value", None)
+        boton = getattr(event, "button", 0)
+        hat = getattr(event, "hat", 0)
+        eje = getattr(event, "axis", 0)
+        descripcion = inputmap.describe_event(event.type, boton, valor, hat, eje, self.tr)
+        if descripcion:
+            self.ultimo_mando = descripcion
+        swap = bool(self.status.get("swap_ab"))
+        nombre = uiactions.accion_de(inputmap.map_event(event.type, boton, valor, hat, swap))
+        self.volcar_evento(event, nombre or "-")
         if nombre is None:
             return
+        for efecto in self.nav.handle(nombre, self.status, self.clients):
+            self.ejecutar(efecto)
 
-        if self.editor is not None:
-            # en el editor: izquierda/derecha eligen octeto, arriba/abajo valen
-            if nombre in ("prev", "next"):
-                self.editor_mover(-1 if nombre == "prev" else 1)
-            elif nombre in ("minus", "plus"):
-                self.editor_valor(-1 if nombre == "minus" else 1)
-            elif nombre == "toggle":
-                self.editor_confirmar()
-            elif nombre == "quit":
-                self.editor_cancelar()
-            return
-
-        if nombre == "toggle":
+    def ejecutar(self, efecto):
+        tipo = efecto[0]
+        if tipo == "toggle":
             self.toggle_stream()
-        elif nombre == "quit":
+        elif tipo == "quit":
             self.running = False
-        elif nombre == "help":
-            self.ayuda = not self.ayuda
-        elif nombre == "diag":
-            self.diagnostico = not self.diagnostico
-        elif nombre == "edit_target":
-            self.abrir_editor()
-        elif nombre in ("prev", "next"):
-            self.mover(-1 if nombre == "prev" else 1)
-        elif nombre == "minus":
-            self.cambiar(-1)
-        elif nombre == "plus":
-            self.cambiar(1)
+        elif tipo == "set":
+            self.enviar(efecto[1])
+        elif tipo == "notice":
+            self.aviso(efecto[1], efecto[2], efecto[3] if len(efecto) > 3 else "info")
 
     def run(self):
         pygame.init()
@@ -350,14 +295,26 @@ class App:
         except pygame.error as exc:
             sys.stderr.write("screenstream: no se pudo abrir la pantalla: %s\n" % exc)
             return 1
+        self.screen = screen
         pygame.joystick.init()
+        # the Joysticks have to be kept: if they're destroyed, pygame closes the
+        # gamepad and no button arrives (see inputmap.Mandos)
+        self.joysticks = inputmap.Mandos(pygame.joystick.Joystick)
         self.mandos = pygame.joystick.get_count()
         for i in range(self.mandos):
-            pygame.joystick.Joystick(i).init()
+            try:
+                self.joysticks.abrir(i)
+            except pygame.error:
+                pass
+        if self.log_eventos:
+            with open(self.log_eventos, "a") as f:
+                f.write("arranque: mandos=%d pygame=%s driver=%s idioma=%s\n" % (
+                    self.mandos, pygame.version.ver, pygame.display.get_driver(),
+                    self.tr.lang))
 
         self.refrescar()
         ultimo_poll = 0.0
-        ultimo_dibujo = None
+        ultima_vista = None
 
         while self.running:
             ahora = time.time()
@@ -366,19 +323,19 @@ class App:
                     self.running = False
                     continue
                 if event.type == pygame.JOYDEVICEADDED:
-                    # el mando se ha enumerado tarde (o se ha reconectado):
-                    # sin esto la UI se queda muda sin avisar
-                    # pygame 2.x usa device_index; algunos usan device_id
+                    # the gamepad was enumerated late (or reconnected):
+                    # without this the UI goes silent without warning
+                    # pygame 2.x uses device_index; some use device_id
                     indice = getattr(event, "device_index", None)
                     if indice is None:
                         indice = getattr(event, "device_id", None)
                     if indice is not None:
                         try:
-                            pygame.joystick.Joystick(indice).init()
+                            self.joysticks.abrir(indice)
                         except pygame.error:
                             pass
                     self.mandos = pygame.joystick.get_count()
-                    self.aviso("MANDO CONECTADO")
+                    self.aviso(N_("Gamepad connected"))
                     continue
                 self.acciones(event)
 
@@ -386,18 +343,12 @@ class App:
                 ultimo_poll = ahora
                 self.refrescar()
 
-            # solo se redibuja si algo cambio: escribir 1,2 MB por frame en
-            # fb0 son 37 MB/s y el encoder ya ocupa un nucleo
-            firma = (self.status.get("state"), self.status.get("bitrate_kbps"),
-                     self.status.get("fps_measured"), self.status.get("client"),
-                     self.status.get("target"), self.status.get("port"),
-                     self.status.get("gop"), self.status.get("fps"),
-                     self.seleccion, self.ayuda, self.diagnostico, self.mensaje,
-                     self.daemon_caido,
-                     tuple(sorted(self.editor.items())) if self.editor else None)
-            if firma != ultimo_dibujo:
-                self.dibujar(screen)
-                ultimo_dibujo = firma
+            # it only redraws if what's seen changed: writing 1.2 MB per frame
+            # to fb0 is 37 MB/s and the encoder already takes a core
+            vista = self.vista()
+            if vista != ultima_vista:
+                self.dibujar(screen, vista)
+                ultima_vista = vista
             pygame.time.wait(40)
 
         self.cliente.close()

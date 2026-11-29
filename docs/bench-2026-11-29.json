@@ -1,0 +1,1018 @@
+{
+  "offset": 0.0389859676361084,
+  "host": "192.168.100.212",
+  "resultados": {
+    "udp-antiguo": {
+      "variante": {
+        "ts": "frames",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "ffmpeg",
+        "name": "udp-antiguo"
+      },
+      "rondas": [
+        {
+          "bitrate": " 121.2",
+          "fps": "30.34",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 132.8,
+          "lat": 0.685
+        },
+        {
+          "bitrate": " 117.6",
+          "fps": "30.25",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 131.9,
+          "lat": 0.727
+        },
+        {
+          "bitrate": " 116.5",
+          "fps": "30.25",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 130.5,
+          "lat": 0.696
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.696,
+        "min": 0.685,
+        "max": 0.727
+      }
+    },
+    "udp-nuevo": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "ffmpeg",
+        "name": "udp-nuevo"
+      },
+      "rondas": [
+        {
+          "bitrate": " 114.5",
+          "fps": "29.80",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 127.9,
+          "lat": 0.716
+        },
+        {
+          "bitrate": " 117.6",
+          "fps": "29.80",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 135.7,
+          "lat": 0.704
+        },
+        {
+          "bitrate": " 114.5",
+          "fps": "29.80",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 134.0,
+          "lat": 0.79
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.716,
+        "min": 0.704,
+        "max": 0.79
+      }
+    },
+    "http-antiguo": {
+      "variante": {
+        "ts": "frames",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "http",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "ffmpeg",
+        "name": "http-antiguo"
+      },
+      "rondas": [
+        {
+          "bitrate": " 117.1",
+          "fps": "41.21",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 165.3,
+          "lat": 0.744
+        },
+        {
+          "bitrate": " 117.2",
+          "fps": "41.22",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 170.4,
+          "lat": 0.688
+        },
+        {
+          "bitrate": " 117.3",
+          "fps": "41.62",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 174.7,
+          "lat": 0.757
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.744,
+        "min": 0.688,
+        "max": 0.757
+      }
+    },
+    "http-nuevo": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "http",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "ffmpeg",
+        "name": "http-nuevo"
+      },
+      "rondas": [
+        {
+          "bitrate": "  90.4",
+          "fps": "29.87",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 129.0,
+          "lat": 0.72
+        },
+        {
+          "bitrate": "  89.0",
+          "fps": "29.79",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 135.1,
+          "lat": 0.741
+        },
+        {
+          "bitrate": "  90.0",
+          "fps": "29.83",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 129.3,
+          "lat": 0.774
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.741,
+        "min": 0.72,
+        "max": 0.774
+      }
+    },
+    "tcp-antiguo": {
+      "variante": {
+        "ts": "frames",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "tcp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "ffmpeg",
+        "name": "tcp-antiguo"
+      },
+      "rondas": [
+        {
+          "bitrate": "  56.3",
+          "fps": "41.48",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 168.1,
+          "lat": 0.681
+        },
+        {
+          "bitrate": "  52.6",
+          "fps": "41.29",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 167.2,
+          "lat": 0.761
+        },
+        {
+          "bitrate": "  54.5",
+          "fps": "41.59",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 173.9,
+          "lat": 0.636
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.681,
+        "min": 0.636,
+        "max": 0.761
+      }
+    },
+    "tcp-nuevo": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "tcp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "ffmpeg",
+        "name": "tcp-nuevo"
+      },
+      "rondas": [
+        {
+          "bitrate": "  43.0",
+          "fps": "29.86",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 136.2,
+          "lat": 0.714
+        },
+        {
+          "bitrate": "  40.6",
+          "fps": "29.79",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 134.5,
+          "lat": 0.707
+        },
+        {
+          "bitrate": "  41.3",
+          "fps": "29.74",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 134.6,
+          "lat": 0.721
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.714,
+        "min": 0.707,
+        "max": 0.721
+      }
+    },
+    "http-antiguo-paced": {
+      "variante": {
+        "ts": "frames",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "http",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "paced",
+        "name": "http-antiguo-paced"
+      },
+      "rondas": [
+        {
+          "bitrate": " 121.9",
+          "fps": "38.99",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 173.9,
+          "lat": 3.75
+        },
+        {
+          "bitrate": " 118.9",
+          "fps": "38.86",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 169.5,
+          "lat": 3.703
+        },
+        {
+          "bitrate": " 117.2",
+          "fps": "38.95",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 170.6,
+          "lat": 3.741
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 3.741,
+        "min": 3.703,
+        "max": 3.75
+      }
+    },
+    "http-nuevo-paced": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "http",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "paced",
+        "name": "http-nuevo-paced"
+      },
+      "rondas": [
+        {
+          "bitrate": "  88.3",
+          "fps": "29.84",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 134.2,
+          "lat": 0.611
+        },
+        {
+          "bitrate": "  83.9",
+          "fps": "29.84",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 136.5,
+          "lat": 0.622
+        },
+        {
+          "bitrate": "  89.2",
+          "fps": "29.84",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 137.2,
+          "lat": 0.596
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.611,
+        "min": 0.596,
+        "max": 0.622
+      }
+    },
+    "udp-nuevo-paced": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "paced",
+        "name": "udp-nuevo-paced"
+      },
+      "rondas": [
+        {
+          "bitrate": " 123.2",
+          "fps": "29.80",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 131.7,
+          "lat": 0.596
+        },
+        {
+          "bitrate": " 121.0",
+          "fps": "29.80",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 133.2,
+          "lat": 0.632
+        },
+        {
+          "bitrate": " 122.6",
+          "fps": "29.80",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 139.8,
+          "lat": 0.576
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.596,
+        "min": 0.576,
+        "max": 0.632
+      }
+    },
+    "rx-lowlat": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "lowlat",
+        "name": "rx-lowlat"
+      },
+      "rondas": [
+        {
+          "bitrate": " 115.2",
+          "fps": "29.79",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 128.6,
+          "lat": 0.183
+        },
+        {
+          "bitrate": " 114.1",
+          "fps": "29.79",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 130.8,
+          "lat": 0.194
+        },
+        {
+          "bitrate": " 119.2",
+          "fps": "29.79",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 129.8,
+          "lat": 0.198
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.194,
+        "min": 0.183,
+        "max": 0.198
+      }
+    },
+    "rx-mpv": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "mpv",
+        "name": "rx-mpv"
+      },
+      "rondas": [
+        {
+          "bitrate": " 121.4",
+          "fps": "29.62",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 130.3,
+          "lat": 0.139
+        },
+        {
+          "bitrate": " 112.5",
+          "fps": "29.61",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 133.7,
+          "lat": 0.153
+        },
+        {
+          "bitrate": " 126.8",
+          "fps": "29.62",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 130.3,
+          "lat": 0.143
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.143,
+        "min": 0.139,
+        "max": 0.153
+      }
+    },
+    "rtp-lowlat": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "rtp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "lowlat",
+        "name": "rtp-lowlat"
+      },
+      "rondas": [
+        {
+          "bitrate": "  59.4",
+          "fps": "29.79",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 133.0,
+          "lat": 0.171
+        },
+        {
+          "bitrate": "  52.7",
+          "fps": "29.79",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 129.8,
+          "lat": 0.157
+        },
+        {
+          "bitrate": "  59.4",
+          "fps": "29.78",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 132.7,
+          "lat": 0.147
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.157,
+        "min": 0.147,
+        "max": 0.171
+      }
+    },
+    "rtp-mpv": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "rtp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "mpv",
+        "name": "rtp-mpv"
+      },
+      "rondas": [
+        {
+          "bitrate": "  53.7",
+          "fps": "29.61",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 128.7,
+          "lat": 0.116
+        },
+        {
+          "bitrate": "  53.6",
+          "fps": "29.62",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 135.2,
+          "lat": 0.116
+        },
+        {
+          "bitrate": "  76.3",
+          "fps": "29.61",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 137.5,
+          "lat": 0.118
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.116,
+        "min": 0.116,
+        "max": 0.118
+      }
+    },
+    "ps-on": {
+      "variante": {
+        "ts": "capture",
+        "ps": "on",
+        "nice": 0,
+        "load": 0,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "lowlat",
+        "name": "ps-on"
+      },
+      "rondas": [
+        {
+          "bitrate": " 123.7",
+          "fps": "29.79",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 134.0,
+          "lat": 0.177
+        },
+        {
+          "bitrate": " 126.0",
+          "fps": "29.79",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 131.9,
+          "lat": 0.208
+        },
+        {
+          "bitrate": " 114.1",
+          "fps": "29.79",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 129.3,
+          "lat": 0.183
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.183,
+        "min": 0.177,
+        "max": 0.208
+      }
+    },
+    "ps-off": {
+      "variante": {
+        "ts": "capture",
+        "ps": "off",
+        "nice": 0,
+        "load": 0,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "lowlat",
+        "name": "ps-off"
+      },
+      "rondas": [
+        {
+          "bitrate": " 123.6",
+          "fps": "29.79",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 128.3,
+          "lat": 0.178
+        },
+        {
+          "bitrate": " 117.8",
+          "fps": "29.78",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 132.3,
+          "lat": 0.179
+        },
+        {
+          "bitrate": " 114.1",
+          "fps": "29.79",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 132.7,
+          "lat": 0.199
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.179,
+        "min": 0.178,
+        "max": 0.199
+      }
+    },
+    "ps-on-http": {
+      "variante": {
+        "ts": "capture",
+        "ps": "on",
+        "nice": 0,
+        "load": 0,
+        "mode": "http",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "lowlat",
+        "name": "ps-on-http"
+      },
+      "rondas": [
+        {
+          "bitrate": "  84.5",
+          "fps": "29.82",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 135.2,
+          "lat": 0.205
+        },
+        {
+          "bitrate": "  83.4",
+          "fps": "29.80",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 131.3,
+          "lat": 0.192
+        },
+        {
+          "bitrate": "  83.3",
+          "fps": "29.81",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 137.7,
+          "lat": 0.199
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.199,
+        "min": 0.192,
+        "max": 0.205
+      }
+    },
+    "ps-off-http": {
+      "variante": {
+        "ts": "capture",
+        "ps": "off",
+        "nice": 0,
+        "load": 0,
+        "mode": "http",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "lowlat",
+        "name": "ps-off-http"
+      },
+      "rondas": [
+        {
+          "bitrate": "  91.3",
+          "fps": "29.85",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 131.7,
+          "lat": 0.177
+        },
+        {
+          "bitrate": "  93.9",
+          "fps": "29.82",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 130.5,
+          "lat": 0.207
+        },
+        {
+          "bitrate": "  85.8",
+          "fps": "29.76",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 132.3,
+          "lat": 0.172
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.177,
+        "min": 0.172,
+        "max": 0.207
+      }
+    },
+    "carga-nice0": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 3,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "lowlat",
+        "name": "carga-nice0"
+      },
+      "rondas": [
+        {
+          "bitrate": " 115.3",
+          "fps": "29.84",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 91.3,
+          "lat": 0.412
+        },
+        {
+          "bitrate": " 115.6",
+          "fps": "29.64",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 89.5,
+          "lat": 0.323
+        },
+        {
+          "bitrate": " 115.9",
+          "fps": "29.61",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 94.0,
+          "lat": 0.345
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.345,
+        "min": 0.323,
+        "max": 0.412
+      }
+    },
+    "carga-nice5": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": -5,
+        "load": 3,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "lowlat",
+        "name": "carga-nice5"
+      },
+      "rondas": [
+        {
+          "bitrate": " 115.9",
+          "fps": "29.72",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 93.0,
+          "lat": 0.438
+        },
+        {
+          "bitrate": " 120.2",
+          "fps": "29.77",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 86.5,
+          "lat": 0.379
+        },
+        {
+          "bitrate": " 115.6",
+          "fps": "29.72",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 88.0,
+          "lat": 0.456
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.438,
+        "min": 0.379,
+        "max": 0.456
+      }
+    },
+    "carga-nice10": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": -10,
+        "load": 3,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 30,
+        "gop": 6,
+        "rx": "lowlat",
+        "name": "carga-nice10"
+      },
+      "rondas": [
+        {
+          "bitrate": " 115.3",
+          "fps": "29.64",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 89.1,
+          "lat": 0.451
+        },
+        {
+          "bitrate": " 115.6",
+          "fps": "29.57",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 90.2,
+          "lat": 0.346
+        },
+        {
+          "bitrate": " 115.2",
+          "fps": "29.77",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 91.3,
+          "lat": 0.49
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.451,
+        "min": 0.346,
+        "max": 0.49
+      }
+    },
+    "equilibrada": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 24,
+        "gop": 6,
+        "rx": "lowlat",
+        "name": "equilibrada"
+      },
+      "rondas": [
+        {
+          "bitrate": "  93.0",
+          "fps": "23.79",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 120.8,
+          "lat": 0.213
+        },
+        {
+          "bitrate": "  93.0",
+          "fps": "23.79",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 124.4,
+          "lat": 0.233
+        },
+        {
+          "bitrate": "  93.0",
+          "fps": "23.79",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 121.2,
+          "lat": 0.294
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.233,
+        "min": 0.213,
+        "max": 0.294
+      }
+    },
+    "ligera": {
+      "variante": {
+        "ts": "capture",
+        "ps": null,
+        "nice": 0,
+        "load": 0,
+        "mode": "udp",
+        "preset": "ultrafast",
+        "fps": 20,
+        "gop": 10,
+        "rx": "lowlat",
+        "name": "ligera"
+      },
+      "rondas": [
+        {
+          "bitrate": "  78.0",
+          "fps": "19.79",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 110.9,
+          "lat": 0.278
+        },
+        {
+          "bitrate": "  78.0",
+          "fps": "19.80",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 106.3,
+          "lat": 0.286
+        },
+        {
+          "bitrate": "  78.0",
+          "fps": "19.80",
+          "drop": "0",
+          "dup": "0",
+          "cpu": 105.7,
+          "lat": 0.299
+        }
+      ],
+      "resumen": {
+        "n": 3,
+        "median": 0.286,
+        "min": 0.278,
+        "max": 0.299
+      }
+    }
+  }
+}

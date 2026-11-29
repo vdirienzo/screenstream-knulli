@@ -1,188 +1,211 @@
-"""Tests del layout de la interfaz.
+"""Tests of the drawing of the interface.
 
-El layout es logica pura: no importa pygame, asi que se puede testear en el
-PC de desarrollo (que no tiene pygame). Devuelve una lista de operaciones de
-dibujo que la app pygame convierte en llamadas.
+The layout is pure logic: it doesn't import pygame, so it can be tested on the
+development PC (which doesn't have pygame). It receives the view that menu.py
+builds and returns a list of drawing operations.
+
+The big check: every screen, in every state and in all four languages, fits
+in 640x480, without one text on top of another and without cutting any.
+French and Portuguese run up to 40% longer than English: that's where a panel
+designed only in English breaks.
 """
 
+import pytest
+
+import i18n
 import layout
+import menu
+import vistas
 
-FONDO = (0x12, 0x16, 0x1C)
-
-
-def _textos(view):
-    return [o["text"] for o in view if o.get("kind") == "text"]
+IDIOMAS = list(i18n.SUPPORTED)
 
 
-def test_la_url_de_vlc_se_muestra():
-    status = {"state": "on", "mode": "udp", "target": "192.168.100.215", "port": 8008,
-              "bitrate_kbps": 3058, "fps_measured": 30.0, "client": "192.168.100.215",
-              "console_ip": "192.168.100.212"}
-    textos = _textos(layout.build_view(status, "mode", False))
-    assert any("udp://" in t for t in textos)
-    assert any("192.168.100.215" in t for t in textos)
-    assert any("3058" in t for t in textos)
+def _textos(ops):
+    return [o["text"] for o in ops if o.get("kind") == "text"]
 
 
-def test_estado_off_se_distingue_de_on():
-    off = _textos(layout.build_view({"state": "off"}, "mode", False))
-    on = _textos(layout.build_view({"state": "on"}, "mode", False))
-    assert any("OFF" in t for t in off)
-    assert any("ON" in t for t in on)
-    assert off != on
+def _vista(acciones=(), status=None, tr=None, clients=(), **kw):
+    nav = menu.Nav()
+    for accion in acciones:
+        nav.handle(accion, status or vistas.STATUS, clients)
+    return nav.view(status or vistas.STATUS, clients, tr or i18n.translator("en"),
+                    system_lang="en", **kw)
 
 
-def test_el_error_se_muestra():
-    textos = _textos(layout.build_view({"state": "error", "last_error": "puerto ocupado"},
-                                       "mode", False))
-    assert any("puerto ocupado" in t for t in textos)
+# --- what's seen ------------------------------------------------------------
 
 
-def test_el_campo_seleccionado_se_resalta():
-    status = {"state": "on", "mode": "udp", "target": "1.2.3.4", "port": 8008,
-              "console_ip": "192.168.100.212"}
-    view = layout.build_view(status, "port", False)
-    destacados = [o for o in view if o.get("selected")]
-    assert destacados
-    assert any("PUERTO" in o.get("text", "") for o in destacados)
+def test_el_inicio_muestra_estado_url_y_opciones():
+    status = dict(vistas.STATUS, state="on", bitrate_kbps=3058, fps_measured=30.0)
+    textos = _textos(layout.build(_vista(status=status)))
+    assert "Streaming" in textos
+    assert "udp://@:8008" in textos
+    assert "Stop streaming" in textos
+    assert "Settings" in textos
+    assert any("3058 kbps" in t for t in textos)
 
 
-def test_la_url_http_usa_la_ip_de_la_consola():
-    status = {"state": "on", "mode": "http", "target": "", "port": 8008,
-              "console_ip": "192.168.100.212"}
-    textos = _textos(layout.build_view(status, "mode", False))
-    assert any("http://192.168.100.212:8008/stream.ts" in t for t in textos)
+def test_el_estado_tiene_su_color():
+    def color_de(state):
+        ops = layout.build(_vista(status=dict(vistas.STATUS, state=state)))
+        return [o for o in ops if o.get("kind") == "text" and o["size"] == 36][0]["color"]
+    assert color_de("on") == layout.VERDE
+    assert color_de("error") == layout.ROJO
+    assert color_de("off") == layout.GRIS
 
 
-def test_la_ayuda_muestra_el_anuncio_del_cliente():
-    status = {"state": "on", "mode": "udp", "target": "1.2.3.4", "port": 8008,
-              "console_ip": "192.168.100.212"}
-    textos = _textos(layout.build_view(status, "mode", True))
-    assert any("nc -u -w1" in t for t in textos)
-    assert any("8007" in t for t in textos)
+def test_la_fila_enfocada_se_resalta():
+    ops = layout.build(_vista(("menu", "down")))
+    fondos = [o for o in ops if o.get("kind") == "rect" and o["color"] == layout.FOCO]
+    assert len(fondos) == 1
+    enfocada = [o for o in ops if o.get("kind") == "text" and o["text"] == "Destination"][0]
+    assert enfocada["color"] == layout.VERDE
+    assert fondos[0]["y"] <= enfocada["y"] <= fondos[0]["y"] + fondos[0]["h"]
 
 
-def test_la_vista_tiene_fondo_y_textos():
-    view = layout.build_view({"state": "on", "mode": "udp", "port": 8008,
-                              "console_ip": "192.168.100.212"}, "mode", False)
-    assert any(o.get("kind") == "rect" for o in view)
-    assert len(_textos(view)) > 5
+def test_cada_fila_muestra_su_valor():
+    textos = _textos(layout.build(_vista(("menu",))))
+    assert "Send to a device (UDP)" in textos
+    assert "192.168.100.215" in textos
 
 
-def test_todo_cabe_en_640x480():
-    view = layout.build_view({"state": "on", "mode": "udp", "target": "1.2.3.4",
-                              "port": 8008, "bitrate_kbps": 3058,
-                              "console_ip": "192.168.100.212"}, "mode", False)
-    for o in view:
-        if "x" in o and "w" in o:
-            assert 0 <= o["x"] and o["x"] + o["w"] <= 640
-            assert 0 <= o["y"] and o["y"] + o["h"] <= 480
+def test_el_valor_actual_de_una_lista_se_marca():
+    ops = layout.build(_vista(("menu", "accept")))
+    marcas = [o for o in ops if o.get("kind") == "text" and o["text"] == "●"]
+    assert len(marcas) == 1
+
+
+def test_una_opcion_desactivada_sale_en_gris():
+    http = dict(vistas.STATUS, mode="http")
+    ops = layout.build(_vista(("menu",), status=http))
+    destino = [o for o in ops if o.get("kind") == "text" and o["text"] == "Destination"][0]
+    assert destino["color"] == layout.GRIS
+
+
+def test_las_pistas_de_botones_se_dibujan():
+    textos = _textos(layout.build(_vista(("menu",))))
+    for tecla in ("A", "B"):
+        assert tecla in textos
+    assert "Back" in textos
+
+
+def test_el_editor_resalta_el_grupo_elegido():
+    ops = layout.build(_vista(("menu", "down", "accept", "up", "accept")))
+    grandes = [o for o in ops if o.get("kind") == "text" and o["size"] == 48 and o["text"] != "."]
+    assert [o["text"] for o in grandes] == ["192", "168", "100", "215"]
+    assert [o["color"] for o in grandes].count(layout.VERDE) == 1
+    assert grandes[3]["color"] == layout.VERDE
+
+
+def test_los_ceros_a_la_izquierda_del_puerto_se_atenuan():
+    ops = layout.build(_vista(("menu", "up", "accept", "accept")))
+    cifras = [o for o in ops if o.get("kind") == "text" and o["size"] == 48]
+    assert [o["text"] for o in cifras] == list("08008")
+    assert cifras[0]["color"] == layout.GRIS
+    assert cifras[1]["color"] == layout.TEXTO
+
+
+def test_una_lista_larga_sigue_al_foco():
+    clients = vistas.CLIENTS
+    acciones = ("menu", "down", "accept") + ("down",) * 7
+    textos = _textos(layout.build(_vista(acciones, clients=clients)))
+    assert "192.168.100.56" in textos          # the focused one is visible
+    assert "▲" in textos                        # and it's shown that there's more above
+
+
+def test_el_error_se_muestra_en_rojo():
+    ops = layout.build(_vista(status=dict(vistas.STATUS, state="error",
+                                          error_code="port_busy")))
+    error = [o for o in ops if o.get("kind") == "text" and "8008" in o["text"]
+             and o["color"] == layout.ROJO]
+    assert error
+
+
+def test_fit_corta_con_puntos_suspensivos():
+    lz = layout.Lienzo()
+    corto = lz.fit("a" * 200, 16, 100)
+    assert corto.endswith("…")
+    assert lz.ancho(corto, 16) <= 100
+    assert lz.cortes == ["a" * 200]
+
+
+def test_wrap_no_pierde_palabras():
+    lz = layout.Lienzo()
+    texto = "uno dos tres cuatro cinco seis siete ocho nueve diez once doce"
+    assert " ".join(lz.wrap(texto, 16, 120)) == texto
+
+
+# --- everything fits, in every language --------------------------------------
+
+
+def _cajas(ops, medir):
+    cajas = []
+    for o in ops:
         if o.get("kind") == "text":
-            assert 0 <= o["x"] <= 640
-            assert 0 <= o["y"] <= 480
+            w = medir(o["text"], o["size"], o.get("bold", False))
+            cajas.append((o["x"], o["y"], o["x"] + w, o["y"] + int(o["size"] * 1.15), o["text"]))
+    return cajas
 
 
-def test_el_indicador_de_estado_cabe_en_la_pantalla():
-    # el texto de arriba a la derecha no puede salirse: se mide con la
-    # estimacion de ancho que usa el layout
-    status = {"state": "on", "mode": "udp", "port": 8008, "console_ip": "1.2.3.4"}
-    view = layout.build_view(status, "mode", False)
-    for o in view:
-        if o.get("kind") == "text" and "STREAMING" in o.get("text", ""):
-            ancho = layout.text_width(o["text"], o["size"])
-            assert o["x"] + ancho <= 640, o["text"]
-            break
-    else:
-        raise AssertionError("no se encontro el indicador de estado")
+@pytest.mark.parametrize("lang", IDIOMAS)
+def test_nada_se_sale_de_la_pantalla(lang):
+    tr = vistas.traductor(lang)
+    for desc, vista in vistas.todas_las_vistas(tr):
+        ops = layout.build(vista)
+        for o in ops:
+            assert o["x"] >= 0 and o["y"] >= 0, (lang, desc, o)
+            if o["kind"] == "rect":
+                assert o["x"] + o["w"] <= layout.ANCHO and o["y"] + o["h"] <= layout.ALTO, \
+                    (lang, desc, o)
+        for x0, y0, x1, y1, t in _cajas(ops, layout.estimate):
+            assert x1 <= layout.ANCHO - 8, (lang, desc, t)
+            assert y1 <= layout.ALTO, (lang, desc, t)
 
 
-def test_el_ancho_estimado_del_texto_es_razonable():
-    # medido con pygame en la consola: "STREAMING ON" a 22px ocupa 191 px
-    # (0,723 em por caracter). La estimacion debe acercarse a eso.
-    ancho = layout.text_width("STREAMING ON", 22)
-    assert 165 <= ancho <= 200
+@pytest.mark.parametrize("lang", IDIOMAS)
+def test_ningun_texto_pisa_a_otro(lang):
+    medir = vistas.medida_real() or layout.estimate
+    tr = vistas.traductor(lang)
+    for desc, vista in vistas.todas_las_vistas(tr):
+        cajas = _cajas(layout.build(vista, medir), medir)
+        for i, a in enumerate(cajas):
+            for b in cajas[i + 1:]:
+                solapan = a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+                assert not solapan, "%s %s: %r on top of %r" % (lang, desc, a[4], b[4])
 
 
-def test_los_cinco_campos_aparecen_y_uno_esta_seleccionado():
-    status = {"state": "on", "mode": "udp", "target": "1.2.3.4", "port": 8008,
-              "console_ip": "192.168.100.212"}
-    view = layout.build_view(status, "gop", False)
-    campos = [o for o in view if o.get("field")]
-    etiquetas = {o["field"] for o in campos}
-    assert etiquetas == set(layout.FIELDS)
-    seleccionados = [o for o in campos if o.get("selected")]
-    assert len(seleccionados) == 1
-    assert seleccionados[0]["field"] == "gop"
+@pytest.mark.parametrize("lang", IDIOMAS)
+def test_ningun_texto_se_corta(lang):
+    # with the real font (the one on the console): if a translation doesn't fit,
+    # it's shortened in the .po, not cut on screen
+    medir = vistas.medida_real()
+    if medir is None:
+        pytest.skip("no PIL or no DejaVu font to measure with")
+    tr = vistas.traductor(lang)
+    for desc, vista in vistas.todas_las_vistas(tr):
+        cortes = []
+        layout.build(vista, medir, cortes)
+        assert not cortes, "%s %s: doesn't fit %r" % (lang, desc, cortes)
 
 
-def test_el_campo_seleccionado_no_se_solapa_con_otro_texto():
-    status = {"state": "on", "mode": "udp", "target": "1.2.3.4", "port": 8008,
-              "console_ip": "192.168.100.212"}
-    view = layout.build_view(status, "port", False)
-    campos = [o for o in view if o.get("field")]
-    for i, a in enumerate(campos):
-        for b in campos[i + 1:]:
-            fin_a = a["x"] + layout.text_width(a["text"], a["size"])
-            assert fin_a <= b["x"], "los campos de la fila se solapan: %s / %s" % (a, b)
+def test_wrap_respeta_el_espacio_de_no_separacion():
+    # in French there's a non-breaking space before ':' and '?': the ':' must
+    # never start a line on its own
+    lz = layout.Lienzo()
+    texto = "Port recommandé\u00a0: 8008, et encore quelques mots pour couper"
+    for ancho in range(60, 400, 10):
+        lineas = lz.wrap(texto, 16, ancho)
+        assert not any(l.startswith(":") for l in lineas), (ancho, lineas)
+    assert "recommandé\u00a0:" in " ".join(lz.wrap(texto, 16, 200))
 
 
-def test_la_fila_de_campos_cabe_en_la_pantalla():
-    status = {"state": "on", "mode": "udp", "target": "1.2.3.4", "port": 8008,
-              "console_ip": "192.168.100.212"}
-    view = layout.build_view(status, "mode", False)
-    campos = [o for o in view if o.get("field")]
-    assert campos
-    ultimo = campos[-1]
-    fin = ultimo["x"] + layout.text_width(ultimo["text"], ultimo["size"])
-    assert fin <= 640, "la fila de campos se sale de la pantalla (%.0f px)" % fin
-
-
-
-# --- el editor de la IP de destino ------------------------------------------
-def test_la_vista_del_editor_muestra_la_ip():
-    status = {"state": "on", "mode": "udp", "port": 8008, "console_ip": "192.168.100.212"}
-    textos = [o["text"] for o in layout.build_editor_view("192.168.100.215", 3, status)
-              if o.get("kind") == "text"]
-    assert any("192.168.100.215" in t for t in textos)
-
-
-def test_la_vista_del_editor_marca_el_octeto_elegido():
-    status = {"state": "on", "mode": "udp", "port": 8008, "console_ip": "192.168.100.212"}
-    view = layout.build_editor_view("192.168.100.215", 3, status)
-    destacados = [o for o in view if o.get("selected")]
-    assert destacados
-
-
-# --- nada puede salirse de la pantalla --------------------------------------
-def _estados_adversos():
-    return [
-        {"state": "error", "last_error": "x" * 200, "mode": "udp", "port": 8008,
-         "console_ip": "192.168.100.212", "target": "255.255.255.255"},
-        {"state": "on", "mode": "http", "port": 65535, "console_ip": "255.255.255.255",
-         "target": "255.255.255.255", "bitrate_kbps": 123456.7, "fps_measured": 59.94},
-        {"state": "on", "mode": "tcp", "port": 1, "console_ip": "1.1.1.1",
-         "target": "1.1.1.1", "client": "1.1.1.1"},
-    ]
-
-
-def test_nada_se_sale_de_la_pantalla_en_cualquier_estado():
-    for status in _estados_adversos():
-        for seleccion in layout.FIELDS:
-            for ayuda in (False, True):
-                view = layout.build_view(status, seleccion, ayuda)
-                for o in view:
-                    if o.get("kind") == "text":
-                        ancho = layout.text_width(o["text"], o["size"])
-                        assert o["x"] + ancho <= 640, (o, status)
-                        assert o["y"] <= 480, (o, status)
-                    if o.get("kind") == "rect":
-                        assert o["x"] + o["w"] <= 640, (o, status)
-                        assert o["y"] + o["h"] <= 480, (o, status)
-
-
-def test_la_vista_del_editor_tambien_cabe():
-    status = {"state": "on", "mode": "udp", "port": 8008, "console_ip": "192.168.100.212"}
-    view = layout.build_editor_view("255.255.255.255", 3, status)
-    for o in view:
-        if o.get("kind") == "text":
-            assert o["x"] + layout.text_width(o["text"], o["size"]) <= 640, o
+def test_una_url_larga_se_achica_en_vez_de_cortarse():
+    # RTP: the URL is the SDP in the shared folder, ~50 characters
+    status = dict(vistas.STATUS, mode="rtp", state="on")
+    medir = vistas.medida_real() or layout.estimate
+    cortes = []
+    ops = layout.build(_vista(status=status), medir, cortes)
+    url = [o for o in ops if o.get("kind") == "text" and o["text"].startswith("smb://")]
+    assert url and url[0]["text"] == "smb://192.168.100.212/share/screenstream/stream.sdp"
+    assert url[0]["size"] < 20
+    assert not cortes

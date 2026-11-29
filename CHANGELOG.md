@@ -1,5 +1,56 @@
 # Changelog
 
+## Sin publicar
+
+### Latencia (medida con el banco nuevo, 2026-11-29)
+
+- **Las marcas de tiempo salen del reloj de captura** (`-use_wallclock_as_timestamps`, sin
+  `setpts=N/fps`). En HTTP/TCP la captura se ponía al día al doble de velocidad tras esperar al
+  reproductor, y VLC heredaba la espera como retraso (más de 30 s). `+initial_discontinuity` hace
+  que el reproductor resincronice cuando un cambio de ajuste reinicia el encoder.
+- **El retraso de HTTP/TCP, medido**: con un receptor que va al ritmo de las marcas de tiempo y que
+  se conecta 4 s tarde, 3,741 s con el pipeline antiguo y 0,611 s con el nuevo.
+- **Modo RTP + SDP**: H.264 crudo por RTP; `stream.sdp` en la carpeta compartida. Con mpv, 0,116 s
+  (lo más rápido medido; ~30 ms menos que MPEG-TS). Banco con pantalla estática: es el mejor caso.
+- **`tools/watch.sh`**: abre mpv, ffplay o VLC con sus flags de baja latencia.
+- **`tools/bench.py`**: banco de latencia v2. Mide el comando del propio daemon, para ES una sola
+  vez, N rondas por variante, y prueba receptores, power save, prioridad bajo carga y perfiles.
+- `wifi_powersave_off` y `encoder_nice` en `config.json`, **desactivados por defecto** porque el
+  banco no midió mejora suficiente: el power save no cambia la latencia en UDP (en HTTP ahorra
+  ~22 ms), y subir la prioridad del encoder no la mejoró bajo carga.
+- README: hardware real, arquitectura, latencias por receptor, perfiles y ajustes del sistema.
+
+### Añadido
+
+- **Menús de configuración al estilo de consola**: lista vertical con el valor de cada opción, una
+  línea que explica la opción enfocada y la leyenda de botones abajo. Nada cambia hasta confirmar
+  con A; B siempre vuelve atrás sin tocar nada.
+- **Lenguaje llano + Avanzado**: Conexión, Destino (equipos anunciados o IP a mano), Calidad
+  (*Fluida* 30 fps / *Equilibrada* 24 / *Liviana* 20, sacados del banco de latencia) e Idioma; el
+  puerto (editor cifra a cifra), los fps y los cuadros clave quedan en *Avanzado*, con
+  *Restablecer valores recomendados*.
+- **i18n con gettext**: inglés (por defecto), español latinoamericano, portugués de Brasil y
+  francés. Sigue el idioma de KNULLI (`knulli.conf`: ES no le pasa `LANG` al panel) y se puede
+  forzar desde el panel (`language` en `config.json`). Separador decimal según CLDR, tipografía
+  francesa (espacio de no separación antes de `:` y `?`).
+- `tools/po2mo.py` compila los catálogos con la librería estándar (no hace falta GNU gettext para
+  instalar); `tools/i18n-update.sh` regenera la plantilla con `xgettext`/`msgmerge`;
+  `tools/preview.py` dibuja las pantallas de cada idioma en PNG.
+- El daemon acepta `{"cmd":"set","values":{...}}`: varias claves de una vez y **un solo**
+  reinicio del encoder. Solo reinicia si cambia de verdad algo del flujo (elegir el valor que ya
+  había, o el idioma, no corta la TV). `status` añade `language` y `error_code`, que el panel
+  traduce.
+
+### Corregido
+
+- **El mando no respondía**: `pygame.joystick.Joystick(i).init()` sin guardar el objeto lo
+  destruía al acabar la línea, y pygame 2 cierra el mando al destruirlo (medido: el proceso no
+  tenía `/dev/input/event1` abierto). Ahora `inputmap.Mandos` guarda los mandos abiertos. Además,
+  en pygame 2 el evento de botón no trae `value` y la cruceta llega como tupla `(x, y)`.
+- El puerto ya no cambia con solo tocar la cruceta (pasó de 8008 a 8006 sin querer).
+- `install.sh` crea `/userdata/screenstream` antes de subir los ficheros (en una consola nueva la
+  copia fallaba sin avisar).
+
 ## 0.3.0 — 2026-11-28
 
 ### Añadido

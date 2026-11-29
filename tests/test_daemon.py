@@ -64,12 +64,16 @@ def daemon(tmp_path, monkeypatch):
 
     def fake_popen(cmd, **kwargs):
         proc = FakeProc(cmd, muere_solo=d.mueren_solo)
+        proc.kwargs = kwargs
         d.arrancados.append(proc)
         return proc
 
     monkeypatch.setattr(screencastd.subprocess, "Popen", fake_popen)
     # estas dos comprobaciones no son lo que se prueba aqui
     monkeypatch.setattr(screencastd, "port_in_use", lambda port: False)
+    # the tests must never touch the Wi-Fi of the PC that runs them: without an
+    # interface by default (the `wifi` fixture fakes one)
+    monkeypatch.setattr(screencastd.sswifi, "wireless_iface", lambda *a, **k: None)
     monkeypatch.setattr(screencastd, "encoder_pids", lambda proc_root="/proc": [])
     d.cfg = dict(d.cfg, target="192.168.100.215")
     return d
@@ -231,3 +235,226 @@ def test_unsuscribir_saca_el_cliente(daemon):
     assert len(daemon._subscribers) == 1
     daemon._desuscribir(a)
     assert len(daemon._subscribers) == 0
+
+
+# --- varios valores de una vez: un solo reinicio -----------------------------
+# El preset de calidad cambia fps y gop juntos. Con dos set seguidos, el
+# encoder se reiniciaba dos veces (dos cortes en la TV).
+
+
+def test_set_de_varios_valores_reinicia_una_sola_vez(daemon):
+    daemon.start()
+    r = daemon.set_many({"fps": 24, "gop": 10})
+    assert r["ok"]
+    assert len(daemon.arrancados) == 2, "dos claves cambiadas, un solo reinicio"
+    assert daemon.status()["fps"] == 24
+    assert daemon.status()["gop"] == 10
+
+
+def test_set_de_varios_valores_es_todo_o_nada(daemon):
+    r = daemon.set_many({"fps": 24, "gop": 999})
+    assert not r["ok"]
+    assert daemon.status()["fps"] == 30, "un valor invalido no deja la config a medias"
+
+
+def test_poner_el_mismo_valor_no_reinicia(daemon):
+    daemon.start()
+    daemon.set("fps", daemon.status()["fps"])
+    assert len(daemon.arrancados) == 1, "elegir el valor que ya habia no corta la TV"
+
+
+def test_cambiar_el_idioma_no_reinicia_el_encoder(daemon):
+    daemon.start()
+    r = daemon.set("language", "fr")
+    assert r["ok"]
+    assert len(daemon.arrancados) == 1
+    assert daemon.status()["language"] == "fr"
+
+
+def test_el_socket_acepta_set_con_values(daemon):
+    r = daemon._dispatch({"cmd": "set", "values": {"fps": 20, "gop": 10}})
+    assert r["ok"]
+    assert daemon.status()["fps"] == 20
+
+
+def test_set_con_values_que_no_es_un_objeto_falla(daemon):
+    r = daemon._dispatch({"cmd": "set", "values": [1, 2]})
+    assert not r["ok"]
+
+
+# --- el panel traduce los errores por codigo ---------------------------------
+
+
+def test_sin_destino_udp_da_un_codigo_de_error(daemon):
+    daemon.cfg = dict(daemon.cfg, target="")
+    daemon.start()
+    assert daemon.status()["error_code"] == "no_target"
+
+
+def test_puerto_ocupado_da_un_codigo_de_error(daemon, monkeypatch):
+    monkeypatch.setattr(screencastd, "port_in_use", lambda port: True)
+    daemon.start()
+    assert daemon.status()["error_code"] == "port_busy"
+
+
+def test_al_arrancar_bien_se_borra_el_codigo_de_error(daemon):
+    daemon.cfg = dict(daemon.cfg, target="")
+    daemon.start()
+    daemon.cfg = dict(daemon.cfg, target="192.168.100.215")
+    daemon.start()
+    assert daemon.status()["error_code"] is None
+
+
+# --- an error is cleared when the user fixes its cause ---------------------------
+# Typical first run: A without a destination -> "there's no destination", the user
+# chooses one in Settings... and the panel kept saying "Error, there's no destination".
+
+
+def test_elegir_destino_borra_el_error_sin_destino(daemon):
+    daemon.cfg = dict(daemon.cfg, target="")
+    daemon.start()
+    assert daemon.status()["error_code"] == "no_target"
+    daemon.set("target", "10.0.0.9")
+    st = daemon.status()
+    assert st["state"] == "off"
+    assert st["error_code"] is None and st["last_error"] is None
+    assert daemon.arrancados == [], "fixing the cause doesn't turn on a stream the user didn't start"
+
+
+def test_cambiar_el_puerto_borra_el_error_de_puerto_ocupado(daemon, monkeypatch):
+    monkeypatch.setattr(screencastd, "port_in_use", lambda port: True)
+    daemon.start()
+    daemon.set("port", 8010)
+    assert daemon.status()["error_code"] is None
+
+
+def test_un_cambio_que_no_toca_el_flujo_no_borra_el_error(daemon):
+    daemon.cfg = dict(daemon.cfg, target="")
+    daemon.start()
+    daemon.set("language", "fr")
+    assert daemon.status()["error_code"] == "no_target"
+
+
+def test_el_error_de_puerto_dice_el_puerto_que_fallo(daemon, monkeypatch):
+    monkeypatch.setattr(screencastd, "port_in_use", lambda port: True)
+    daemon.start()
+    assert daemon.status()["error_args"] == {"port": 8008}
+
+
+# --- RTP mode ------------------------------------------------------------------
+
+
+def test_rtp_sin_destino_da_no_target(daemon):
+    daemon.cfg = dict(daemon.cfg, mode="rtp", target="")
+    daemon.start()
+    assert daemon.status()["error_code"] == "no_target"
+
+
+def test_rtp_escribe_el_sdp_junto_a_la_config(daemon, tmp_path):
+    daemon.cfg = dict(daemon.cfg, mode="rtp")
+    daemon.start()
+    cmd = daemon.arrancados[-1].cmd
+    assert cmd[cmd.index("-sdp_file") + 1] == str(tmp_path / "stream.sdp")
+
+
+def test_la_url_rtp_es_el_sdp_de_la_carpeta_compartida(daemon):
+    daemon.cfg = dict(daemon.cfg, mode="rtp")
+    assert daemon.vlc_url() == "smb://192.168.100.212/share/screenstream/stream.sdp"
+
+
+# --- Wi-Fi without power save while streaming -----------------------------------------
+
+
+@pytest.fixture
+def wifi(monkeypatch):
+    estado = {"iface": "wlan0", "ps": True, "llamadas": []}
+    monkeypatch.setattr(screencastd.sswifi, "wireless_iface", lambda *a, **k: estado["iface"])
+    monkeypatch.setattr(screencastd.sswifi, "get_power_save",
+                        lambda iface, *a, **k: estado["ps"])
+
+    def set_ps(iface, on, *a, **k):
+        estado["llamadas"].append((iface, on))
+        estado["ps"] = on
+        return True
+    monkeypatch.setattr(screencastd.sswifi, "set_power_save", set_ps)
+    return estado
+
+
+@pytest.fixture
+def daemon_ps(daemon, wifi):
+    """Daemon with the option enabled (by default it's off: see test_sscfg)."""
+    daemon.cfg = dict(daemon.cfg, wifi_powersave_off=True)
+    return daemon
+
+
+def test_al_emitir_se_quita_el_ahorro_y_al_parar_se_restaura(daemon_ps, wifi):
+    daemon = daemon_ps
+    daemon.start()
+    assert wifi["ps"] is False
+    daemon.stop()
+    assert wifi["ps"] is True
+    assert wifi["llamadas"] == [("wlan0", False), ("wlan0", True)]
+
+
+def test_si_ya_estaba_quitado_no_se_toca(daemon_ps, wifi):
+    daemon = daemon_ps
+    wifi["ps"] = False
+    daemon.start()
+    daemon.stop()
+    assert wifi["llamadas"] == []
+
+
+def test_sin_wifi_el_stream_arranca_igual(daemon_ps, wifi):
+    daemon = daemon_ps
+    wifi["iface"] = None
+    assert daemon.start()["ok"]
+    assert wifi["llamadas"] == []
+
+
+def test_al_apagar_el_daemon_se_restaura(daemon_ps, wifi):
+    daemon = daemon_ps
+    daemon.start()
+    daemon.shutdown()
+    assert wifi["ps"] is True
+
+
+def test_reiniciar_deja_el_ahorro_quitado(daemon_ps, wifi):
+    daemon = daemon_ps
+    daemon.start()
+    daemon.set("fps", 24)
+    assert wifi["ps"] is False
+    daemon.stop()
+    assert wifi["ps"] is True
+
+
+def test_se_puede_dejar_el_ahorro_como_esta(daemon, wifi):
+    daemon.cfg = dict(daemon.cfg, wifi_powersave_off=False)
+    daemon.start()
+    assert wifi["llamadas"] == []
+
+
+# --- encoder priority -----------------------------------------------------------
+
+
+def test_el_encoder_arranca_con_la_prioridad_pedida(daemon, monkeypatch):
+    aplicados = []
+    monkeypatch.setattr(screencastd.os, "nice", lambda n: aplicados.append(n))
+    daemon.cfg = dict(daemon.cfg, encoder_nice=-5)
+    daemon.start()
+    preexec = daemon.arrancados[-1].kwargs.get("preexec_fn")
+    assert preexec is not None
+    preexec()                      # what the child runs before exec'ing ffmpeg
+    assert aplicados == [-5]
+    assert daemon.arrancados[-1].kwargs.get("start_new_session") is True
+
+
+def test_con_prioridad_normal_no_se_toca(daemon):
+    daemon.cfg = dict(daemon.cfg, encoder_nice=0)
+    daemon.start()
+    assert daemon.arrancados[-1].kwargs.get("preexec_fn") is None
+
+
+def test_por_defecto_no_se_toca_el_wifi(daemon, wifi):
+    daemon.start()
+    daemon.stop()
+    assert wifi["llamadas"] == []

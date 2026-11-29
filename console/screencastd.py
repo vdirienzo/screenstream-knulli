@@ -26,6 +26,7 @@ import time
 
 import sscfg
 import ssclients
+import sswifi
 import ssmetrics
 import ssproto
 
@@ -33,9 +34,16 @@ CONFIG_PATH = "/userdata/screenstream/config.json"
 SOCK_PATH = "/var/run/screenstream.sock"
 LOCK_PATH = "/var/run/screenstream.pid"
 PROGRESS_PATH = "/tmp/screenstream-progress.txt"
+# RTP mode: ffmpeg writes the session description here (players need it
+# to know the codec and the port). It's in the folder that KNULLI shares over SMB.
+SDP_PATH = "/userdata/screenstream/stream.sdp"
+# Modes in which the console sends to an IP (they need a destination).
+PUSH_MODES = ("udp", "rtp")
 DISCOVER_PORT = 8007
 METRICS_INTERVAL = 0.5
 BACKOFF = (1, 2, 4, 8, 30)
+# claves de config que cambian el flujo de video: cambiarlas reinicia ffmpeg
+STREAM_KEYS = ("mode", "target", "port", "fps", "gop", "preset")
 
 
 def _pid_alive(pid):
@@ -69,19 +77,42 @@ def release_lock(lock_path=LOCK_PATH):
         pass
 
 
-def build_command(cfg, progress_path=PROGRESS_PATH):
-    """Construye la linea de ffmpeg. Es una lista de argumentos: nunca se
-    pasa por un shell."""
+def build_command(cfg, progress_path=PROGRESS_PATH, tuning=None, sdp_path=SDP_PATH):
+    """Builds the ffmpeg line. It's a list of arguments: it never goes
+    through a shell.
+
+    tuning: only for the bench, to compare against the old pipeline
+    ({"timestamps": "frames"}). The daemon never passes it.
+    """
+    tuning = tuning or {}
     fps = int(cfg["fps"])
     gop = int(cfg["gop"])
     port = int(cfg["port"])
+    mode = cfg["mode"]
 
-    # Sin filtro `realtime`: el benchmark dio ~130 ms menos de latencia sin
-    # el y subio el fps real de 29,9 a 30,3.
-    filt = "settb=AVTB,setpts=N/%d/TB,fps=%d,format=yuv420p" % (fps, fps)
+    # Timestamps from the capture clock. Before, setpts=N/fps stamped each
+    # frame 1/fps after the previous one, however long it actually took: in
+    # HTTP/TCP ffmpeg probes the framebuffer, waits for the player and the
+    # capture catches up faster than real time (measured: 15.9 s of video in
+    # 9.5 s after waiting 8 s), and the player inherited the wait as delay.
+    # The same thing happened after any encoder stall (a heavy game).
+    #   -fflags +nobuffer: the frames read while probing are discarded (they
+    #     are stale by the time the player arrives).
+    #   -use_wallclock_as_timestamps 1: each frame carries the instant it
+    #     was captured.
+    #   fps=N: keeps a constant rate and discards the catch-up frames that
+    #     fall into the same slot.
+    # No `realtime` filter: the bench gave ~130 ms less latency without it.
+    if tuning.get("timestamps") == "frames":
+        entrada = []
+        filt = "settb=AVTB,setpts=N/%d/TB,fps=%d,format=yuv420p" % (fps, fps)
+    else:
+        entrada = ["-fflags", "+nobuffer", "-use_wallclock_as_timestamps", "1"]
+        filt = "fps=%d,format=yuv420p" % fps
 
     cmd = [
         "ffmpeg", "-hide_banner", "-loglevel", "warning",
+    ] + entrada + [
         "-f", "fbdev", "-framerate", str(fps), "-i", "/dev/fb0",
         "-vf", filt,
         "-c:v", "libx264", "-preset", str(cfg["preset"]),
@@ -94,16 +125,22 @@ def build_command(cfg, progress_path=PROGRESS_PATH):
         "-progress", str(progress_path),
     ]
 
-    mode = cfg["mode"]
+    # Each change of setting restarts the encoder and the timestamps start
+    # over from zero while the player keeps playing: the discontinuity is marked
+    # in the first packets so that it resynchronizes instead of taking them as late.
+    mpegts = ["-f", "mpegts", "-mpegts_flags", "+initial_discontinuity"]
     if mode == "udp":
-        cmd += ["-f", "mpegts",
-                "udp://%s:%d?pkt_size=1316&flush_packets=1" % (cfg["target"], port)]
+        cmd += mpegts + ["udp://%s:%d?pkt_size=1316&flush_packets=1" % (cfg["target"], port)]
     elif mode == "http":
-        cmd += ["-listen", "1", "-f", "mpegts",
-                "http://0.0.0.0:%d/stream.ts" % port]
+        cmd += ["-listen", "1"] + mpegts + ["http://0.0.0.0:%d/stream.ts" % port]
     elif mode == "tcp":
         cmd += ["-listen", "1", "-f", "h264",
                 "tcp://0.0.0.0:%d?listen=1" % port]
+    elif mode == "rtp":
+        # raw H.264 over RTP: no MPEG-TS (no PCR or demuxer buffer), the
+        # lowest delay with mpv/ffplay. 1200 bytes fit in any MTU.
+        cmd += ["-f", "rtp", "-sdp_file", sdp_path,
+                "rtp://%s:%d?pkt_size=1200" % (cfg["target"], port)]
     else:
         raise ValueError("modo desconocido: %r" % (mode,))
     return cmd
@@ -173,11 +210,19 @@ class Daemon:
         self.cfg, self.cfg_errors = sscfg.load_config(config_path)
         self.state = "off"
         self.last_error = None
+        # el panel traduce el error por este codigo (last_error queda para el log)
+        self.error_code = None
+        # the values of the failure (e.g. the busy port): the message has to name
+        # the one that failed, not the one there is now
+        self.error_args = {}
         self.metrics = {}
         self.client = None
         self.announced = collections.deque(maxlen=10)
         self.encoder_restarts = 0
         self.started_at = None
+        # (interface, previous state) if the daemon turned off Wi-Fi power save:
+        # only what it turned off itself is restored
+        self._ps_previo = None
 
         # Si el stream debe seguir emitting. Todo el ciclo de vida gira
         # alrededor de esta bandera: sin ella, un cambio de parametro
@@ -204,6 +249,7 @@ class Daemon:
                 "gop": self.cfg["gop"],
                 "preset": self.cfg["preset"],
                 "swap_ab": self.cfg["swap_ab"],
+                "language": self.cfg["language"],
                 "bitrate_kbps": m.get("bitrate_kbps", 0.0),
                 "fps_measured": m.get("fps", 0.0),
                 "frame": m.get("frame", 0),
@@ -213,6 +259,8 @@ class Daemon:
                 "uptime_s": int(time.time() - self.started_at) if self.started_at else 0,
                 "encoder_restarts": self.encoder_restarts,
                 "last_error": self.last_error,
+                "error_code": self.error_code,
+                "error_args": dict(self.error_args),
                 "console_ip": self.console_ip,
                 "config_errors": list(self.cfg_errors),
             }
@@ -265,9 +313,25 @@ class Daemon:
             return "udp://@:%d" % port
         if mode == "tcp":
             return "tcp://%s:%d" % (self.console_ip, port)
+        if mode == "rtp":
+            # the player opens the SDP, which is in the shared folder
+            return "smb://%s/share/screenstream/stream.sdp" % self.console_ip
         return "http://%s:%d/stream.ts" % (self.console_ip, port)
 
     # ------------------------------------------------------------- encoder
+    def _fallo(self, code, text, **args):
+        """Leaves the daemon in error. Called with the lock held."""
+        self.state = "error"
+        self.last_error = text
+        self.error_code = code
+        self.error_args = args
+        return {"ok": False, "error": text, "error_code": code, "error_args": args}
+
+    def _limpiar_error(self):
+        self.last_error = None
+        self.error_code = None
+        self.error_args = {}
+
     def start(self):
         with self._lock:
             if self._stop.is_set():
@@ -275,48 +339,67 @@ class Daemon:
             if self._proc is not None and self._proc.poll() is None:
                 self._wanted = True
                 return {"ok": True, "already": True}
-            self.last_error = None
+            self._limpiar_error()
 
-            if self.cfg["mode"] == "udp" and not self.cfg["target"]:
-                self.state = "error"
-                self.last_error = "sin destino UDP: announces el cliente o pon una IP"
-                return {"ok": False, "error": self.last_error}
+            if self.cfg["mode"] in PUSH_MODES and not self.cfg["target"]:
+                return self._fallo("no_target",
+                                   "sin destino UDP: announces el cliente o pon una IP")
 
             # Otro encoder en marcha (otra instancia, el banco, uno manual):
             # dos emisores al mismo destino revientan el demuxer del cliente.
             otros = encoder_pids()
             if otros:
-                self.state = "error"
-                self.last_error = "ya hay otro encoder en marcha (pid %s)" % ",".join(otros)
-                return {"ok": False, "error": self.last_error}
+                return self._fallo("encoder_busy",
+                                   "ya hay otro encoder en marcha (pid %s)" % ",".join(otros))
 
             if port_in_use(self.cfg["port"]):
-                self.state = "error"
-                self.last_error = "el puerto %d ya esta ocupado" % self.cfg["port"]
-                return {"ok": False, "error": self.last_error}
+                return self._fallo("port_busy",
+                                   "el puerto %d ya esta ocupado" % self.cfg["port"],
+                                   port=self.cfg["port"])
 
             try:
-                cmd = build_command(self.cfg, self.progress_path)
+                cmd = build_command(self.cfg, self.progress_path,
+                                    sdp_path=os.path.join(os.path.dirname(self.config_path),
+                                                          "stream.sdp"))
             except (KeyError, ValueError) as exc:
-                self.state = "error"
-                self.last_error = str(exc)
-                return {"ok": False, "error": self.last_error}
+                return self._fallo("config_invalid", str(exc))
 
             try:
+                nice = int(self.cfg.get("encoder_nice", 0))
+                # the priority is applied in the child, before exec'ing ffmpeg: the
+                # daemon keeps its own
+                preexec = (lambda: os.nice(nice)) if nice else None
                 self._proc = subprocess.Popen(cmd, start_new_session=True,
+                                              preexec_fn=preexec,
                                               stdout=subprocess.DEVNULL,
                                               stderr=subprocess.DEVNULL)
             except OSError as exc:
-                self.state = "error"
-                self.last_error = "no se pudo arrancar ffmpeg: %s" % exc
-                return {"ok": False, "error": self.last_error}
+                return self._fallo("ffmpeg_failed", "no se pudo arrancar ffmpeg: %s" % exc)
 
             self._wanted = True
             self.state = "on"
             self.started_at = time.time()
             threading.Thread(target=self._supervise, daemon=True).start()
+        self._quitar_ahorro_wifi()
         self._escribir_url()
         return {"ok": True}
+
+    # ------------------------------------------------------------------ wifi
+    def _quitar_ahorro_wifi(self):
+        """Wi-Fi without power save while streaming, if the setting asks for it (opt-in)."""
+        if not self.cfg.get("wifi_powersave_off", False) or self._ps_previo is not None:
+            return
+        iface = sswifi.wireless_iface()
+        if iface and sswifi.get_power_save(iface) is True:
+            if sswifi.set_power_save(iface, False):
+                self._ps_previo = (iface, True)
+
+    def _restaurar_ahorro_wifi(self):
+        if self._ps_previo is None:
+            return
+        iface, previo = self._ps_previo
+        self._ps_previo = None
+        sswifi.set_power_save(iface, previo)
 
     def stop(self):
         with self._lock:
@@ -337,6 +420,7 @@ class Daemon:
                     os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
                 except OSError:
                     proc.kill()
+        self._restaurar_ahorro_wifi()
         self._escribir_url()
         return {"ok": True}
 
@@ -360,8 +444,7 @@ class Daemon:
                 if self._proc is not proc:
                     return
                 self.encoder_restarts += 1
-                self.state = "error"
-                self.last_error = "ffmpeg termino con codigo %s" % code
+                self._fallo("ffmpeg_exited", "ffmpeg termino con codigo %s" % code)
                 self._proc = None
             delay = BACKOFF[min(delay, len(BACKOFF) - 1)]
             # espera interrumpible: si el daemon se apaga, no esperamos
@@ -376,22 +459,37 @@ class Daemon:
 
     # -------------------------------------------------------------- config
     def set(self, key, value):
+        return self.set_many({key: value})
+
+    def set_many(self, values):
+        """Cambia varias claves de una vez: todo o nada, y un solo reinicio
+        del encoder (el preset de calidad cambia fps y gop juntos)."""
+        if not isinstance(values, dict) or not values:
+            return {"ok": False, "error": "'values' tiene que ser un objeto con claves"}
         with self._lock:
-            if key not in sscfg.DEFAULT_CONFIG:
-                return {"ok": False, "error": "clave desconocida: %r" % (key,)}
+            for key in values:
+                if key not in sscfg.DEFAULT_CONFIG:
+                    return {"ok": False, "error": "clave desconocida: %r" % (key,)}
             # si el stream esta apagado, un cambio de parametro NO debe
             # encenderlo: el usuario paró el stream y sigue queriendo eso
             estaba_on = self._wanted and self._proc is not None and self._proc.poll() is None
             candidate = dict(self.cfg)
-            candidate[key] = value
+            candidate.update(values)
             clean, errors = sscfg.validate(candidate)
             if errors:
                 return {"ok": False, "error": "; ".join(errors)}
+            # solo reinicia si cambia de verdad algo del flujo: elegir el
+            # valor que ya habia no corta la TV, y el idioma nunca la corta
+            cambia_flujo = any(clean[k] != self.cfg[k] for k in STREAM_KEYS)
             self.cfg = clean
             sscfg.save_config(self.config_path, clean)
-        # los cambios que afectan al flujo reinician el encoder, pero solo
-        # si estaba encendido
-        if key in ("mode", "target", "port", "fps", "gop", "preset") and estaba_on:
+            # the user just changed what failed (destination, port...): the old
+            # error no longer applies. It's cleared without turning anything on; if there's a
+            # retry pending (_wanted), the supervisor will try with the new config.
+            if cambia_flujo and self.state == "error" and not estaba_on and not self._wanted:
+                self.state = "off"
+                self._limpiar_error()
+        if cambia_flujo and estaba_on:
             self.restart()
         else:
             self._escribir_url()
@@ -411,7 +509,7 @@ class Daemon:
     def _refresh_client(self):
         mode = self.cfg["mode"]
         port = int(self.cfg["port"])
-        if mode == "udp":
+        if mode in PUSH_MODES:
             # en udp no hay conexion que mirar: el destino es el que se
             # configuro, y la ultima IP que se anuncio.
             with self._lock:
@@ -523,8 +621,10 @@ class Daemon:
         if cmd == "stop":
             return self.stop()
         if cmd == "set":
+            if "values" in req:
+                return self.set_many(req["values"])
             if "key" not in req:
-                return {"ok": False, "error": "falta 'key'"}
+                return {"ok": False, "error": "falta 'key' o 'values'"}
             return self.set(req["key"], req.get("value"))
         if cmd == "clients":
             return {"clients": self.clients(), "url": self.vlc_url()}

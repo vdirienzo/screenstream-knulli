@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""ScreenStream - layout de la interfaz.
+"""ScreenStream - drawing of the interface.
 
-Logica pura: NO importa pygame, asi que se puede testear en el PC de
-desarrollo. Devuelve una lista de operaciones de dibujo que la app pygame
-convierte en llamadas.
+Pure logic: it does NOT import pygame, so it can be tested on the development
+PC. It receives the view that menu.py builds (already translated) and returns a
+list of drawing operations that the pygame app turns into calls.
 
-Vive en la consola en: /userdata/screenstream/layout.py
+Every text is fitted to its space by measuring it: in French or Portuguese the
+texts are up to 40% longer than in English. The app passes the real measure
+(pygame's font); without it, a conservative estimate is used.
+
+Lives on the console at: /userdata/screenstream/layout.py
 """
 
 ANCHO = 640
@@ -20,211 +24,304 @@ GRIS = (0x6B, 0x72, 0x80)
 ROJO = (0xF8, 0x71, 0x71)
 AZUL = (0x60, 0xA5, 0xFA)
 PANEL = (0x1E, 0x24, 0x2E)
+FOCO = (0x26, 0x3A, 0x30)        # background of the focused row
+BOTON = (0x3A, 0x42, 0x4E)       # background of the button prompts
 
-# Campos configurables desde el mando, en el orden en que aparecen.
-FIELDS = ("mode", "target", "port", "fps", "gop")
-ETIQUETAS = {
-    "mode": "MODO",
-    "target": "DESTINO",
-    "port": "PUERTO",
-    "fps": "FPS",
-    "gop": "GOP",
-}
+# Estimated width per character. Measured with DejaVu: regular 0.50-0.65 em,
+# bold 0.57-0.72 em. The highest is used so that it doesn't fall short.
+EM_NORMAL = 0.66
+EM_NEGRITA = 0.75
 
-
-def texto(text, x, y, size=18, color=TEXTO, selected=False, field=None):
-    op = {"kind": "text", "text": str(text), "x": int(x), "y": int(y),
-          "size": int(size), "color": color, "selected": bool(selected)}
-    if field is not None:
-        op["field"] = field
-    return op
+Y_PISTAS = 446          # button prompts bar
+Y_MENSAJE = 394         # notices and errors (two lines)
+LINEA_MENSAJE = 20
 
 
-# Ancho estimado de un texto. Medido con la fuente negrita de DejaVu a 22px:
-# "STREAMING ON" ocupa 191 px (0,723 em por caracter). Se usa 0,75 para no
-# quedarsele corto y que el texto se salga de la pantalla.
-ANCHO_POR_EM = 0.75
+def estimate(text, size, bold=False):
+    """Estimated width of a text in px (when there's no real measure)."""
+    return int(len(str(text)) * size * (EM_NEGRITA if bold else EM_NORMAL)) + 1
 
 
-def text_width(text, size):
-    return int(len(str(text)) * size * ANCHO_POR_EM)
+def texto(text, x, y, size=18, color=TEXTO, bold=False):
+    return {"kind": "text", "text": str(text), "x": int(x), "y": int(y),
+            "size": int(size), "color": color, "bold": bool(bold)}
 
 
-def wrap_text(text, size, max_width):
-    """Parte un texto en lineas que caben en max_width px."""
-    palabras = str(text).split()
-    if not palabras:
-        return []
-    lineas = []
-    actual = ""
-    for palabra in palabras:
-        while text_width(palabra, size) > max_width:
-            # una palabra suelta mas larga que la caja: se recorta
-            corte = max(1, int(max_width / (size * ANCHO_POR_EM)) - 1)
+def rect(x, y, w, h, color=PANEL, fill=True, width=2, radius=0):
+    return {"kind": "rect", "x": int(x), "y": int(y), "w": int(w), "h": int(h),
+            "color": color, "fill": bool(fill), "width": int(width),
+            "radius": int(radius)}
+
+
+class Lienzo:
+    """Measures and fits texts with the measure it's given."""
+
+    def __init__(self, measure=None):
+        self.measure = measure or estimate
+        # the texts that had to be cut: the tests require that there be none
+        # in any language
+        self.cortes = []
+
+    def ancho(self, text, size, bold=False):
+        return self.measure(str(text), size, bold)
+
+    def fit(self, text, size, max_w, bold=False):
+        """The text, cut with '…' if it doesn't fit in max_w."""
+        text = str(text)
+        if self.ancho(text, size, bold) <= max_w:
+            return text
+        self.cortes.append(text)
+        while text and self.ancho(text + "…", size, bold) > max_w:
+            text = text[:-1]
+        return text.rstrip() + "…"
+
+    def wrap(self, text, size, max_w, bold=False):
+        """Splits a text into lines that fit in max_w."""
+        lineas = []
+        actual = ""
+        # only on normal spaces: the non-breaking space (French: "Port : 8008")
+        # must not split the line
+        for palabra in [p for p in str(text).split(" ") if p]:
+            prueba = palabra if not actual else actual + " " + palabra
+            if self.ancho(prueba, size, bold) <= max_w:
+                actual = prueba
+                continue
             if actual:
                 lineas.append(actual)
-                actual = ""
-            lineas.append(palabra[:corte] + "…")
-            palabra = palabra[corte:]
-        if not actual:
-            actual = palabra
-        elif text_width(actual + " " + palabra, size) <= max_width:
-            actual = actual + " " + palabra
-        else:
+            actual = palabra if self.ancho(palabra, size, bold) <= max_w \
+                else self.fit(palabra, size, max_w, bold)
+        if actual:
             lineas.append(actual)
-            actual = palabra
-    if actual:
-        lineas.append(actual)
-    return lineas
+        return lineas
+
+    def lineas(self, text, size, max_w, max_n, bold=False):
+        """wrap() of up to max_n lines; whatever doesn't fit is recorded as a cut."""
+        todas = self.wrap(text, size, max_w, bold)
+        if len(todas) > max_n:
+            self.cortes.append(text)
+        return todas[:max_n]
 
 
-def rect(x, y, w, h, color=PANEL, fill=True, width=2):
-    return {"kind": "rect", "x": int(x), "y": int(y), "w": int(w), "h": int(h),
-            "color": color, "fill": bool(fill), "width": int(width)}
+def build(view, measure=None, cortes=None):
+    """The view (from menu.Nav.view) as a list of drawing operations.
 
-
-def vlc_url(status):
-    """La URL que hay que abrir en el reproductor de la TV."""
-    mode = status.get("mode", "udp")
-    port = status.get("port", 8008)
-    ip = status.get("console_ip", "")
-    if mode == "udp":
-        return "udp://@:%d" % port
-    if mode == "tcp":
-        return "tcp://%s:%d" % (ip, port)
-    return "http://%s:%d/stream.ts" % (ip, port)
-
-
-def _estado_texto(status):
-    state = status.get("state", "off")
-    if state == "on":
-        return "STREAMING ON", VERDE
-    if state == "error":
-        return "STREAMING ERROR", ROJO
-    return "STREAMING OFF", GRIS
-
-
-def _anuncio(ip):
-    return "echo x | nc -u -w1 %s 8007" % ip
-
-
-def build_view(status, selected="mode", show_help=False):
-    """Construye la vista completa como lista de operaciones de dibujo."""
-    status = status or {}
+    cortes: if a list is passed, the texts that didn't fit are left there.
+    """
+    lz = Lienzo(measure)
     ops = [rect(0, 0, ANCHO, ALTO, color=FONDO)]
-
-    if show_help:
-        return _build_help(status, selected)
-
-    state_text, state_color = _estado_texto(status)
-    ops.append(texto("SCREENSTREAM", 24, 16, 24, TEXTO))
-    # el indicador de estado pegado a la derecha, sin salirse
-    ops.append(texto(state_text, ANCHO - 24 - text_width(state_text, 22), 20, 22,
-                      state_color))
-
-    # panel izquierdo: el estado grande
-    ops.append(rect(24, 64, 250, 210, color=PANEL, fill=True))
-    ops.append(rect(24, 64, 250, 210, color=state_color, fill=False, width=3))
-    ops.append(texto("STREAMING", 44, 110, 30, TENUE))
-    if status.get("state") == "on":
-        ops.append(texto("ON", 44, 150, 54, VERDE))
-    elif status.get("state") == "error":
-        ops.append(texto("ERROR", 44, 150, 44, ROJO))
+    pantalla = view.get("screen")
+    if pantalla == "home":
+        ops += _inicio(view, lz)
+    elif pantalla == "editor":
+        ops += _editor(view, lz)
+    elif pantalla == "help":
+        ops += _ayuda(view, lz)
     else:
-        ops.append(texto("OFF", 44, 150, 54, GRIS))
-    ops.append(texto("A: encender/parar", 44, 224, 16, TENUE))
-    ops.append(texto("B: salir (el stream sigue)", 44, 246, 16, TENUE))
-
-    # panel derecho: los datos
-    x = 300
-    filas = [
-        ("MODO", status.get("mode", "-")),
-        ("DESTINO", status.get("target") or "-"),
-        ("PUERTO", status.get("port", "-")),
-        ("BITRATE", "%s kbps" % status.get("bitrate_kbps", 0)),
-        ("FPS", status.get("fps_measured", 0)),
-        ("CLIENTE", status.get("client") or "-"),
-    ]
-    y = 70
-    for etiqueta, valor in filas:
-        ops.append(texto(etiqueta, x, y, 17, TENUE))
-        ops.append(texto(valor, x + 96, y, 17, TEXTO))
-        y += 26
-
-    # la URL de VLC, destacada, a lo ancho de la pantalla (cabe entera)
-    ops.append(rect(MARGEN, 300, ANCHO - 2 * MARGEN, 36, color=PANEL, fill=True))
-    ops.append(texto("VLC  " + vlc_url(status), MARGEN + 8, 310, 18, AZUL))
-
-    error = status.get("last_error")
-    if error:
-        for i, linea in enumerate(wrap_text("! " + str(error), 15, ANCHO - 2 * MARGEN)[:3]):
-            ops.append(texto(linea, MARGEN, 348 + i * 18, 15, ROJO))
-
-    # fila de campos navegables: cada uno es una pieza, y el seleccionado se
-    # resalta en la propia fila (sin un texto aparte que se solape)
-    x = 24
-    for campo in FIELDS:
-        etiqueta = ETIQUETAS[campo]
-        piece = "◄ %s ►" % etiqueta
-        elegida = campo == selected
-        ops.append(texto(piece, x, 440, 16, VERDE if elegida else TENUE,
-                         selected=elegida, field=campo))
-        x += text_width(piece, 16) + 10
+        ops += _lista(view, lz)
+    ops += _mensaje(view.get("message"), lz)
+    ops += _pistas(view.get("hints") or [], lz)
+    if cortes is not None:
+        cortes.extend(lz.cortes)
     return ops
 
 
-def build_editor_view(ip, index, status):
-    """La pantalla del editor de la IP de destino: se ven los cuatro
-    octetos y el elegido sale resaltado."""
-    status = status or {}
-    ops = [rect(0, 0, ANCHO, ALTO, color=FONDO)]
-    ops.append(texto("DESTINO", 24, 16, 24, TEXTO))
-    ops.append(texto("EDITANDO LA IP", 24, 52, 16, TENUE))
-
-    octetos = str(ip).split(".")
-    x = 60
-    for i, octeto in enumerate(octetos):
-        elegido = i == index
-        ops.append(texto(octeto, x, 120, 48, VERDE if elegido else TEXTO,
-                         selected=elegido))
-        if elegido:
-            ops.append(rect(x - 8, 112, text_width(octeto, 48) + 16, 64,
-                            color=VERDE, fill=False, width=3))
-        x += text_width(octeto, 48) + 18
-        if i < len(octetos) - 1:
-            ops.append(texto(".", x - 14, 120, 48, TENUE))
-            x += 12
-
-    ops.append(texto("IP completa: %s" % ip, 24, 200, 18, TEXTO))
-    ops.append(texto("A: confirmar    B: cancelar", 24, 240, 18, TENUE))
-    ops.append(texto("← →  octeto      ↑ ↓  valor", 24, 272, 18, TENUE))
-    ops.append(texto("El destino actual es %s" % status.get("target", "-"),
-                     24, 320, 16, TENUE))
-    ops.append(texto("VLC  " + vlc_url(status), 24, 380, 18, AZUL))
+def _titulo(text, lz, derecha=""):
+    ops = []
+    hueco = ANCHO - 2 * MARGEN
+    if derecha:
+        derecha = lz.fit(derecha, 15, hueco // 2)
+        w = lz.ancho(derecha, 15)
+        ops.append(texto(derecha, ANCHO - MARGEN - w, 22, 15, TENUE))
+        hueco -= w + 16
+    ops.append(texto(lz.fit(text, 24, hueco, True), MARGEN, 16, 24, TEXTO, True))
     return ops
 
 
-def _build_help(status, selected):
-    """La pantalla de ayuda: como verlo en la TV."""
-    ip = status.get("console_ip", "")
-    ops = [texto("SCREENSTREAM - COMO VERLO EN LA TV", 24, 16, 22, TEXTO)]
-    y = 70
-    lineas = [
-        ("1. La TV en la MISMA red que la consola", TENUE),
-        ("   (si no llega, el router la aisla)", TENUE),
-        ("", TEXTO),
-        ("2. Abre esta URL en el reproductor:", TEXTO),
-        ("   vlc --network-caching=100 " + vlc_url(status), AZUL),
-        ("", TEXTO),
-        ("3. Para que te llegue por UDP, anuncia el cliente:", TEXTO),
-        ("   " + _anuncio(ip), AZUL),
-        ("", TEXTO),
-        ("START: volver al panel", TENUE),
-    ]
-    for texto_linea, color in lineas:
-        if texto_linea:
-            for trozo in wrap_text(texto_linea, 18, ANCHO - 2 * MARGEN):
-                ops.append(texto(trozo, 24, y, 18, color))
-                y += 24
-        y += 4
+def _color_estado(state):
+    return {"on": VERDE, "error": ROJO}.get(state, GRIS)
+
+
+def _inicio(view, lz):
+    ops = _titulo(view.get("title", ""), lz, view.get("corner", ""))
+    color = _color_estado(view.get("state"))
+    dentro = ANCHO - 2 * MARGEN - 40
+
+    # the status card
+    ops.append(rect(MARGEN, 56, ANCHO - 2 * MARGEN, 132, color=PANEL, radius=8))
+    ops.append(rect(MARGEN, 56, ANCHO - 2 * MARGEN, 132, color=color, fill=False,
+                    width=3, radius=8))
+    ops.append(texto(lz.fit(view.get("state_text", ""), 36, dentro, True),
+                     MARGEN + 20, 66, 36, color, True))
+    lineas = view.get("lines") or []
+    for i, linea in enumerate(lineas[:2]):
+        ops.append(texto(lz.fit(linea, 17 if i == 0 else 16, dentro),
+                         MARGEN + 20, 112 + i * 23, 17 if i == 0 else 16,
+                         TEXTO if i == 0 else TENUE))
+    if view.get("diag"):
+        # technical: two small lines at the bottom of the card
+        for i, linea in enumerate(lz.lineas(view["diag"], 13, dentro, 2)):
+            ops.append(texto(linea, MARGEN + 20, 156 + i * 15, 13, TENUE))
+
+    # the URL to open in VLC, highlighted: the label on top so that the URL
+    # has the whole width (an HTTP URL is long)
+    ops.append(rect(MARGEN, 194, ANCHO - 2 * MARGEN, 54, color=PANEL, radius=8))
+    hueco = ANCHO - 2 * MARGEN - 32
+    ops.append(texto(lz.fit(view.get("url_label", ""), 13, hueco), MARGEN + 16, 199, 13, TENUE))
+    # a long URL (the RTP SDP) is drawn smaller before being cut: if it gets cut it
+    # can no longer be copied
+    url = view.get("url", "")
+    size = next((n for n in (20, 18, 16, 14) if lz.ancho(url, n, True) <= hueco), 14)
+    ops.append(texto(lz.fit(url, size, hueco, True), MARGEN + 16, 216 + (20 - size) // 2,
+                     size, AZUL, True))
+
+    # the options
+    y = 256
+    for item in view.get("items") or []:
+        ops += _fila(item["label"], "", item.get("focused"), True, False, False, y, 34, lz)
+        y += 34
+    return ops
+
+
+def _fila(label, value, focused, enabled, current, more, y, alto, lz, marca=False):
+    ops = []
+    x0, x1 = MARGEN, ANCHO - MARGEN
+    if focused:
+        ops.append(rect(x0, y, x1 - x0, alto - 4, color=FOCO, radius=6))
+        ops.append(rect(x0, y, 4, alto - 4, color=VERDE))
+    color = VERDE if focused else (TEXTO if enabled else GRIS)
+    x = x0 + 16
+    if marca:
+        if current:
+            ops.append(texto("●", x, y + 6, 16, VERDE if focused else AZUL))
+        x += 24
+    derecha = x1 - 16
+    if more:
+        ops.append(texto("›", derecha - 8, y + 3, 22, TENUE if enabled else GRIS))
+        derecha -= 22
+    hueco = derecha - x
+    if value:
+        w_label = lz.ancho(label, 18)
+        w_value = lz.ancho(value, 17)
+        if w_label + 16 + w_value > hueco:
+            # the label has priority, but the value keeps at least 45%
+            max_value = max(hueco - w_label - 16, int(hueco * 0.45))
+            w_value = min(w_value, max_value)
+        value = lz.fit(value, 17, w_value)
+        w_value = lz.ancho(value, 17)
+        ops.append(texto(value, derecha - w_value, y + 7, 17,
+                         (TEXTO if focused else TENUE) if enabled else GRIS))
+        hueco -= w_value + 16
+    ops.append(texto(lz.fit(label, 18, hueco), x, y + 6, 18, color))
+    return ops
+
+
+FILAS_VISIBLES = 6
+
+
+def _lista(view, lz):
+    ops = _titulo(view.get("title", ""), lz)
+    filas = view.get("rows") or []
+    marca = any(f.get("current") for f in filas) or not any(f.get("more") for f in filas)
+    focus = next((i for i, f in enumerate(filas) if f.get("focused")), 0)
+    # if they don't fit, the window follows the focus
+    inicio = max(0, min(focus - FILAS_VISIBLES // 2, len(filas) - FILAS_VISIBLES))
+    visibles = filas[inicio:inicio + FILAS_VISIBLES]
+    y = 58
+    for f in visibles:
+        ops += _fila(f["label"], f.get("value", ""), f.get("focused"), f.get("enabled", True),
+                     f.get("current"), f.get("more"), y, 40, lz, marca=marca)
+        y += 40
+    if inicio > 0:
+        ops.append(texto("▲", ANCHO - MARGEN - 14, 40, 13, TENUE))
+    if inicio + FILAS_VISIBLES < len(filas):
+        ops.append(texto("▼", ANCHO - MARGEN - 14, 58 + FILAS_VISIBLES * 40 - 6, 13, TENUE))
+
+    desc = view.get("description")
+    if desc:
+        ops.append(rect(MARGEN, 304, ANCHO - 2 * MARGEN, 1, color=PANEL))
+        for i, linea in enumerate(lz.lineas(desc, 16, ANCHO - 2 * MARGEN, 3)):
+            ops.append(texto(linea, MARGEN, 314 + i * 21, 16, TENUE))
+    return ops
+
+
+def _editor(view, lz):
+    ops = _titulo(view.get("title", ""), lz)
+    ops.append(texto(lz.fit(view.get("subtitle", ""), 17, ANCHO - 2 * MARGEN),
+                     MARGEN, 56, 17, TENUE))
+    grupos = view.get("groups") or []
+    sep = view.get("separator", "")
+    elegido = view.get("index", 0)
+    size = 48
+    hueco_sep = lz.ancho(sep, size, True) + 12 if sep else 14
+    anchos = [lz.ancho(g, size, True) for g in grupos]
+    total = sum(anchos) + hueco_sep * max(0, len(grupos) - 1)
+    x = max(MARGEN, (ANCHO - total) // 2)
+    # in the port, leading zeros are dimmed: "08008" reads as 8008
+    ceros = 0
+    if not sep:
+        while ceros < len(grupos) - 1 and grupos[ceros] == "0":
+            ceros += 1
+    for i, g in enumerate(grupos):
+        if i == elegido:
+            ops.append(rect(x - 8, 104, anchos[i] + 16, 68, color=FOCO, radius=8))
+            ops.append(rect(x - 8, 104, anchos[i] + 16, 68, color=VERDE, fill=False,
+                            width=3, radius=8))
+            color = VERDE
+        else:
+            color = GRIS if i < ceros else TEXTO
+        ops.append(texto(g, x, 112, size, color, True))
+        x += anchos[i]
+        if sep and i < len(grupos) - 1:
+            ops.append(texto(sep, x + 2, 112, size, TENUE, True))
+        x += hueco_sep
+    nota = view.get("note")
+    if nota:
+        ops.append(texto(lz.fit(nota, 17, ANCHO - 2 * MARGEN), MARGEN, 204, 17, TEXTO))
+    return ops
+
+
+def _ayuda(view, lz):
+    ops = _titulo(view.get("title", ""), lz)
+    y = 60
+    for paso in view.get("steps") or []:
+        codigo = paso.get("style") == "code"
+        size = 16 if codigo else 17
+        for linea in lz.wrap(paso["text"], size, ANCHO - 2 * MARGEN - (16 if codigo else 0)):
+            if y > Y_MENSAJE - 22:
+                lz.cortes.append(linea)
+                break
+            ops.append(texto(linea, MARGEN + (16 if codigo else 0), y, size,
+                             AZUL if codigo else TEXTO))
+            y += 22
+        y += 8
+    return ops
+
+
+def _mensaje(mensaje, lz):
+    if not mensaje or not mensaje.get("text"):
+        return []
+    color = ROJO if mensaje.get("kind") == "error" else VERDE
+    ops = []
+    for i, linea in enumerate(lz.lineas(mensaje["text"], 16, ANCHO - 2 * MARGEN, 2, True)):
+        ops.append(texto(linea, MARGEN, Y_MENSAJE + i * LINEA_MENSAJE, 16, color, True))
+    return ops
+
+
+def _pistas(pistas, lz):
+    """The button prompts bar: [A] Select  [B] Back ..."""
+    ops = [rect(0, Y_PISTAS - 8, ANCHO, 1, color=PANEL)]
+    x = MARGEN
+    for tecla, accion in pistas:
+        w_tecla = lz.ancho(tecla, 13, True)
+        w_insignia = max(22, w_tecla + 12)
+        w_accion = lz.ancho(accion, 15)
+        if x + w_insignia + 6 + w_accion > ANCHO - MARGEN:
+            # it doesn't fit: left out (never one on top of another)
+            lz.cortes.append(accion)
+            break
+        ops.append(rect(x, Y_PISTAS, w_insignia, 22, color=BOTON, radius=11))
+        ops.append(texto(tecla, x + (w_insignia - w_tecla) // 2, Y_PISTAS + 3, 13, TEXTO, True))
+        x += w_insignia + 6
+        ops.append(texto(accion, x, Y_PISTAS + 2, 15, TENUE))
+        x += w_accion + 18
     return ops
