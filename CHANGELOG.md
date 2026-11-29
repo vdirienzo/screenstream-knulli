@@ -2,6 +2,34 @@
 
 ## Sin publicar
 
+### Sonido, guías por aplicación y tres idiomas más
+
+- **Audio, experimental** (*Configuración → Audio*, apagado por defecto): el sonido del juego, grabado del monitor
+  de la salida por defecto de PipeWire (parlante o HDMI, la que esté en uso) y enviado en Opus
+  (96 kbps, 20 ms, `lowdelay`). En UDP y HTTP va en el mismo MPEG-TS; en RTP, en una segunda sesión
+  dos puertos más arriba, descrita en el mismo `stream.sdp`. TCP no lleva sonido (H.264 crudo) y el
+  panel lo explica. `audio` en `config.json`; cambiarlo reinicia el stream.
+- **El sonido no frena la imagen**: ffmpeg pone en cero cada entrada por separado y PipeWire
+  arranca un instante después que la pantalla, así que ffmpeg 7 retenía la imagen para esperar al
+  sonido (con Aliens: 0,85 s y 1,7 fps; con la pantalla estática, ~100 frames duplicados en 8 s).
+  `-isync 0` alinea el sonido con la pantalla (los dos usan el reloj del sistema): 0 duplicados.
+  Fragmentos de 20 ms (`-fragment_size`), estampados con la hora de lectura; Opus en CBR y un
+  paquete por PES (en silencio el muxer del TS juntaba paquetes hasta 100 ms).
+- **Lo que sigue abierto con sonido**: con un juego corriendo, todo reproductor que sincroniza
+  imagen y sonido retrasa la imagen (ffmpeg: 0,37-0,49 s en UDP, 0,19 s en RTP; sin sonido,
+  0,06 s) y VLC no pudo mostrarla con ninguna caché, ni por UDP ni por RTP, ni con Opus, AAC o
+  MP2. Por eso es experimental; el panel lo dice. El diseño robusto es el de Moonlight: el sonido en
+  su propio stream, sin sincronizar la imagen con él.
+- **Cómo verlo, una guía por aplicación**: *mpv en una PC*, *VLC en una PC*, *Una TV o un celular*
+  y *Si no llega nada*, cada una con el comando o el enlace exacto para el modo y el sonido
+  actuales (mpv sin `--untimed` si hay sonido; la caché de VLC según el modo; los puertos del
+  firewall en RTP). El inicio dice «Abrir en mpv o VLC».
+- **Italiano, alemán y ruso** (gettext, como los demás): siete idiomas. Los tests dibujan cada
+  pantalla en cada idioma con la fuente de la consola y exigen que nada se corte ni se pise.
+- `tools/watch.sh --audio`: mpv sin `--untimed` y el SDP de RTP con la sesión de Opus.
+- `tools/preview.py` con las pantallas nuevas; capturas del README regeneradas (inicio,
+  configuración y una guía).
+
 ### Afinado con un juego real (Aliens en MAME, `tools/glass.py --juego`, 2026-11-29)
 
 - **`glass.py --juego`**: mide con un juego de verdad en vez de un video o una imagen. La consola

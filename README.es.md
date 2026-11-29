@@ -6,14 +6,19 @@ Envía la pantalla de tu consola KNULLI a una TV, un monitor o un PC **por WiFi*
 
 ![La pantalla de inicio en la consola: transmitiendo por RTP, con la dirección que hay que abrir en la TV o el PC](docs/console-ui.png)
 
-![La pantalla de configuración: Conexión, Destino, Calidad, Idioma y Avanzado](docs/console-settings.png)
+![La pantalla de configuración: Conexión, Destino, Calidad, Audio, Idioma y Avanzado](docs/console-settings.png)
 
-*Arriba, el inicio mientras transmite por RTP; abajo, la configuración.*
+![Cómo verlo: la guía de mpv en un PC, con el comando exacto para la conexión actual](docs/console-help.png)
+
+*Arriba, el inicio mientras transmite por RTP; en el medio, la configuración; abajo, una de las
+guías de Cómo verlo.*
 
 La única salida de vídeo de la consola es el HDMI, así que el cable siempre es una opción — pero si
-la consola está en una repisa y la TV en el sofá, esto te salva. De la pantalla de la consola a la
-imagen en un PC tarda **~0,14 s** en UDP con mpv y **~0,12 s** en RTP, medido con una pantalla
-estática (ver [Rendimiento](#rendimiento-qué-se-midió-y-qué-se-eligió)).
+la consola está en una repisa y la TV en el sofá, esto te salva. Con un juego corriendo, un frame
+tarda **~0,06 s** desde que la consola lo captura hasta que está decodificado en un PC; en pantalla
+se ve en **~0,15 s con mpv** y en 0,20-0,27 s con un VLC afinado (ver
+[Rendimiento](#rendimiento-qué-se-midió-y-qué-se-eligió)). También puede ir el sonido del juego
+(*Configuración → Audio*, experimental), y el panel está en siete idiomas.
 
 ---
 
@@ -28,6 +33,11 @@ conectado), el bitrate y los fps reales, y **la dirección exacta que hay que ab
 PC** (en RTP, la ruta del `stream.sdp` en la carpeta compartida de la consola). Debajo:
 *Iniciar/Detener transmisión* (A la enciende o la apaga), *Configuración*, *Cómo verlo* y *Salir*.
 
+**Cómo verlo** (SELECT, desde cualquier pantalla): una guía por aplicación, con el comando o el
+enlace exacto para la conexión y el sonido actuales: *mpv en una PC* (el menor retraso), *VLC en
+una PC* (dónde están su caché y su reloj), *Una TV o un celular* (VLC para Android TV, Android o
+iPhone, o Kodi) y *Si no llega nada* (red, puertos del firewall, destino, anunciar el PC).
+
 **Configuración** (START desde el inicio; otra vez START vuelve al inicio):
 
 | Opción | Qué es |
@@ -35,7 +45,8 @@ PC** (en RTP, la ruta del `stream.sdp` en la carpeta compartida de la consola). 
 | **Conexión** | *Enviar a un dispositivo (UDP)*, el de menor retraso; *Abrir desde la TV (HTTP)*, funciona con cualquier reproductor; *TCP (avanzado)*; o *RTP + SDP (avanzado)*, el menor retraso con mpv o ffplay (ver [los modos](#qué-hace)) |
 | **Destino** | solo en UDP y RTP: la TV o PC que recibe la imagen; un equipo que se anunció en la red, o la IP escrita a mano con la cruceta |
 | **Calidad** | *Fluida* (30 fps), *Equilibrada* (24 fps, deja más CPU al juego) o *Ligera* (20 fps, para un Wi-Fi lento o un juego exigente) |
-| **Idioma** | automático (el de KNULLI) o English, Español (Latinoamérica), Português (Brasil), Français |
+| **Audio** | *Desactivado* (por defecto, solo imagen: el menor retraso) o *Activado* (**experimental**: también el sonido del juego, en Opus; los reproductores retrasan la imagen para sincronizarla, ver [Con sonido](#con-sonido)). No está en TCP, que lleva H.264 crudo |
+| **Idioma** | automático (el de KNULLI) o English, Español (Latinoamérica), Português (Brasil), Français, Italiano, Deutsch, Русский |
 | **Avanzado** | puerto (cifra a cifra), cuadros por segundo, cuadros clave (GOP) y *Restablecer valores recomendados* (puerto 8008, 30 fps, la imagen entera renovada cada 15 cuadros) |
 
 | Botón | |
@@ -43,7 +54,7 @@ PC** (en RTP, la ruta del `stream.sdp` en la carpeta compartida de la consola). 
 | **A** | elegir / confirmar |
 | **B** | volver sin tocar nada (en el inicio: salir a EmulationStation; **el stream sigue emitiendo**) |
 | **START** | abrir la configuración (desde el inicio) / volver al inicio (desde un menú) |
-| **SELECT** (o **FN**) | cómo verlo en la TV |
+| **SELECT** (o **FN**) | cómo verlo: una guía por aplicación |
 | **Y** | diagnóstico (frames, dup/drop, reinicios del encoder, uptime, mandos, último botón) |
 | **↑ ↓** | moverse por la lista; en los editores, cambiar la cifra (puerto) o el número (IP) |
 | **← →** | en los editores, elegir la cifra (puerto) o el número (IP) |
@@ -51,12 +62,14 @@ PC** (en RTP, la ruta del `stream.sdp` en la carpeta compartida de la consola). 
 
 ### Idiomas
 
-El panel está en **inglés** (por defecto), **español latinoamericano**, **portugués de Brasil** y
-**francés**. Sigue el idioma de KNULLI (`system.language` en `/userdata/system/knulli.conf`) y se
+El panel está en **inglés** (por defecto), **español latinoamericano**, **portugués de Brasil**,
+**francés**, **italiano**, **alemán** y **ruso**. Sigue el idioma de KNULLI (`system.language` en `/userdata/system/knulli.conf`) y se
 puede forzar desde *Configuración → Idioma*. Las traducciones son catálogos **gettext**
 (`console/locale/*.po`), editables con Poedit o Weblate; `tools/i18n-update.sh` regenera la
 plantilla tras cambiar textos y `python3 tools/preview.py <dir>` dibuja en PNG las pantallas
-principales de cada idioma sin necesidad de la consola.
+principales de cada idioma sin necesidad de la consola. Los tests dibujan cada pantalla, en cada
+estado e idioma, con la fuente de la consola (DejaVu, que tiene cirílico) y fallan si un texto no
+entra en 640×480 o pisa a otro: el alemán y el ruso son hasta un 40 % más largos que el inglés.
 
 ---
 
@@ -98,8 +111,14 @@ paquetes TS (riesgo de corrupción). Las métricas salen del `-progress` del pro
 - En UDP y RTP, un PC de la red puede anunciarse (UDP, puerto 8007) y la consola pasa a enviarle
   el stream a él.
 
-Es **solo imagen**: el audio sigue sonando en la consola. No hay mando a distancia ni
-interacción con lo que ves en la TV.
+- **Sonido** (*Configuración → Audio*, apagado por defecto): la consola graba el monitor de la
+  salida por defecto de PipeWire — lo que esté sonando por su parlante o por el HDMI — y lo envía en
+  **Opus** (96 kbps, cuadros de 20 ms, `lowdelay`), el códec de menor retraso. En UDP y HTTP va en el
+  mismo MPEG-TS; en RTP, en una segunda sesión dos puertos más arriba (el mismo `stream.sdp`
+  describe las dos). TCP lleva solo H.264 crudo. Con sonido, el reproductor sincroniza la imagen
+  con él: ver [lo que cuesta](#con-sonido).
+
+No hay mando a distancia ni interacción con lo que ves en la TV.
 
 ---
 
@@ -156,7 +175,8 @@ Para desinstalar: `./uninstall.sh` (mismas `SCREENSTREAM_HOST`, `SCREENSTREAM_US
 - **A** sobre *Iniciar transmisión* enciende el stream (y sobre *Detener transmisión* lo apaga).
 - **B** vuelve a EmulationStation. **El stream sigue emitiendo** (el daemon vive aparte).
 - El panel te dice el estado real, el bitrate, los fps y **la dirección que hay que abrir en la
-  TV**; **SELECT** muestra los pasos para la conexión elegida.
+  TV**; **SELECT** abre *Cómo verlo*: una guía por aplicación con el comando exacto para la
+  conexión elegida.
 
 Los detalles de la interfaz están en [La interfaz](#la-interfaz).
 
@@ -164,13 +184,15 @@ Los detalles de la interfaz están en [La interfaz](#la-interfaz).
 
 En un PC lo más rápido es `tools/watch.sh`, que abre el reproductor con sus flags de baja latencia
 (el primero que encuentre: mpv, ffplay, VLC). Acepta `--mode udp|http|tcp|rtp`, `--host`, `--port`,
-`--player` y `--print`:
+`--player`, `--print` y `--audio` (si la consola envía sonido: mpv sin `--untimed`, y el SDP de RTP
+con la sesión de Opus):
 
 ```bash
 tools/watch.sh --mode udp --port 8008                      # mpv, ~0,16 s en pantalla
 tools/watch.sh --player ffplay --mode udp --port 8008      # ~0,18 s
 tools/watch.sh --mode rtp --host 192.168.100.212           # RTP + SDP, ~0,15 s en pantalla (lo más rápido)
 tools/watch.sh --player vlc --mode http --print            # solo imprime el comando
+tools/watch.sh --mode rtp --host 192.168.100.212 --audio   # con el sonido del juego
 ```
 
 A mano. Latencia **tal como se ve en la pantalla del PC** (`tools/glass.py`: la consola pinta su
@@ -332,6 +354,27 @@ compara directamente con la tabla del reloj pintado de arriba; las comparaciones
   `--profile=low-latency --untimed` para una fuente en vivo sin audio a ritmo constante, que es
   este stream.
 
+### Con sonido
+
+Medido con Aliens corriendo (2026-11-29), *Configuración → Audio → Activado*:
+
+| Receptor | Sin sonido | Con sonido |
+|---|---|---|
+| ffmpeg, solo decodificar, UDP | 0,066 s | 0,37-0,49 s |
+| ffmpeg, RTP (el sonido en su propia sesión) | 0,056 s | 0,04 s ignorando el sonido, 0,19 s sincronizando con él |
+| VLC, UDP o RTP, cualquier caché | 0,20-0,27 s | no pudo mostrar la imagen (perdió casi todos los frames) |
+
+- **Lo que se arregló en el camino.** ffmpeg pone en cero cada entrada por separado y PipeWire
+  arranca un instante después que la pantalla, así que ffmpeg 7 retenía la imagen para mantenerlas
+  juntas (0,85 s, 1,7 fps). `-isync 0` las alinea, porque las dos usan el reloj del sistema: 0
+  frames duplicados en vez de ~100 en 8 s. Y en silencio, Opus en VBR genera paquetes diminutos que
+  el muxer del TS juntaba hasta 100 ms, así que el sonido va en CBR, un paquete por PES.
+- **Lo que queda abierto.** Con un juego corriendo, todo reproductor que mantiene juntos imagen y
+  sonido retrasa la imagen. Ni el códec (Opus, AAC, MP2) ni la caché de VLC cambiaron nada, por eso
+  la opción es **experimental y viene apagada**. El diseño robusto es el de los clientes de
+  streaming de juegos (Moonlight): el sonido en su propio stream, reproducido sin sincronizar la
+  imagen con él.
+
 ### El retraso de HTTP/TCP, medido
 
 Con un receptor que va al ritmo de las marcas de tiempo (como un reproductor) y que se conecta 4 s
@@ -373,7 +416,7 @@ clave cada 6 frames; con un juego, ver la sección siguiente.
   relanza. Su espera crecía 1, 4, 30, 30... s y no volvía a bajar (reabrir VLC podía costar 30 s);
   ahora crece 1, 2, 4, 8, 30 s y vuelve al principio tras una tanda de más de 10 s.
 - **Firewall del PC**: tiene que dejar entrar el puerto UDP del stream (en RTP también el
-  siguiente, para RTCP). Por ejemplo `sudo ufw allow 8000:8010/udp`.
+  siguiente, para RTCP, y con sonido los dos siguientes). Por ejemplo `sudo ufw allow 8000:8011/udp`.
 
 Para repetir la medición (para EmulationStation unos ~20 minutos y lo restaura al terminar):
 
@@ -408,6 +451,13 @@ SCREENSTREAM_PASS=linux python3 tools/bench.py       # la sesión completa
 - El caudal del WiFi no suele ser el límite: TCP consola → PC da 10-16 Mbps con el ahorro de
   energía y 27-28 Mbps sin él, y el stream midió 2,5-3 Mbps con EmulationStation (más en un juego
   con mucho movimiento). Si el Wi-Fi va justo, prueba la calidad *Ligera*.
+
+**No se oye nada en el PC o la TV.**
+- Actívalo en *Configuración → Audio* (viene apagado). TCP no lleva sonido: usa UDP, HTTP o RTP.
+- En RTP, abre el `stream.sdp` de la consola (describe también el sonido) o usa
+  `tools/watch.sh --mode rtp --audio`; el firewall del PC tiene que dejar entrar los puertos 8008-8011.
+- mpv con `--untimed` rompe un stream con sonido (lo dice su manual): no uses ese flag, como hacen
+  la guía del panel y `watch.sh --audio`.
 
 **La pantalla de la consola se queda en negro al mirarla desde la TV.**
 - Es normal que el framebuffer se vea distinto; el emulador sigue en la consola.
@@ -449,6 +499,9 @@ console/sswifi.py            ahorro de energía del Wi-Fi (iw)
 console/i18n.py              idiomas (gettext) y console/locale/*.po
 install.sh / uninstall.sh    instalación por SSH
 tools/watch.sh               abre mpv / ffplay / VLC con baja latencia
+tools/glass.py               latencia en la pantalla del PC; --juego mide con un juego real
+tools/glass_painter.py       pinta el reloj de la consola como código de barras (para glass.py)
+tools/glass_ref.py           miniaturas por frame y CPU en la consola (para glass.py --juego)
 tools/bench.py               banco de latencia v2 (mide el comando del daemon)
 tools/announce.sh            el cliente se anuncia a la consola
 tools/gamelist_entry.py      escribe la entrada de Ports en gamelist.xml
