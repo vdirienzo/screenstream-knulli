@@ -36,8 +36,10 @@ if [ -n "$PASS" ]; then
     printf '#!/bin/sh\nprintf "%%s\\n" "%s"\n' "$PASS" > "$_ASKPASS"
     chmod 700 "$_ASKPASS"
     export SSH_ASKPASS="$_ASKPASS" SSH_ASKPASS_REQUIRE=force DISPLAY="${DISPLAY:-:0}"
-    trap 'rm -f "$_ASKPASS"' EXIT
 fi
+LOCALE_TMP=""
+limpiar() { rm -f "${_ASKPASS:-}"; [ -n "$LOCALE_TMP" ] && rm -rf "$LOCALE_TMP"; return 0; }
+trap limpiar EXIT
 
 ssh_do()   { setsid ssh $SSH_OPTS "$USER@$HOST" "$@" </dev/null 2>&1 | grep -vE "WARNING: connection|post-quantum|store now|openssh.com|Warning: Permanently added" || true; }
 ssh_run()  { setsid ssh $SSH_OPTS "$USER@$HOST" 'sh -s' 2>&1 <<< "$1" | grep -vE "WARNING: connection|post-quantum|store now|openssh.com|Warning: Permanently added" || true; }
@@ -46,12 +48,24 @@ say "comprobando la consola en $HOST ..."
 ping -c1 -W3 "$HOST" >/dev/null 2>&1 || die "no responde el ping a $HOST"
 ssh_do "echo ok" | grep -q ok || die "no puedo entrar por SSH en $USER@$HOST"
 
+say "compilando los idiomas ..."
+# .po -> .mo con la libreria estandar: no hace falta GNU gettext en el PC
+LOCALE_TMP="$(mktemp -d /tmp/screenstream-locale-XXXXXX)"
+python3 "$HERE/tools/po2mo.py" "$HERE/console/locale" "$LOCALE_TMP" \
+    || die "hay un problema en las traducciones (console/locale/*.po)"
+
 say "subiendo los ficheros ..."
-for f in sscfg ssmetrics ssclients ssproto screencastd ui layout inputmap ipedit uiactions; do
+# las carpetas primero: si no, en una consola nueva scp no tiene donde copiar
+ssh_do "mkdir -p /userdata/screenstream /userdata/roms/ports" >/dev/null
+for f in sscfg ssmetrics ssclients ssproto screencastd ui layout inputmap ipedit uiactions i18n menu; do
     setsid scp $SSH_OPTS "$HERE/console/$f.py" "$USER@$HOST:/userdata/screenstream/$f.py" </dev/null 2>&1 \
         | grep -vE "WARNING: connection|post-quantum|store now|openssh.com|Warning: Permanently added" || true
 done
 setsid scp $SSH_OPTS "$HERE/console/ScreenStream.sh" "$USER@$HOST:/userdata/roms/ports/ScreenStream.sh" </dev/null 2>&1 \
+    | grep -vE "WARNING: connection|post-quantum|store now|openssh.com|Warning: Permanently added" || true
+# los catalogos se sustituyen enteros: un idioma retirado no se queda alli
+ssh_do "rm -rf /userdata/screenstream/locale" >/dev/null
+setsid scp -r $SSH_OPTS "$LOCALE_TMP" "$USER@$HOST:/userdata/screenstream/locale" </dev/null 2>&1 \
     | grep -vE "WARNING: connection|post-quantum|store now|openssh.com|Warning: Permanently added" || true
 
 say "validando la sintaxis en la consola ..."
@@ -62,9 +76,15 @@ for f in /userdata/screenstream/*.py; do
     python3 -m py_compile "$f" || exit 1
 done
 sh -n /userdata/roms/ports/ScreenStream.sh || exit 1
+# that every module arrived (scp failures are swallowed above): a missing
+# one would only show up when the panel crashes on launch
+cd /userdata/screenstream && python3 -c "import screencastd, menu, layout, inputmap, uiactions, ipedit, i18n" || exit 1
+for lang in es_419 pt_BR fr; do
+    [ -f "/userdata/screenstream/locale/$lang/LC_MESSAGES/screenstream.mo" ] || { echo "NO_LOCALE $lang"; exit 1; }
+done
 python3 -c "import pygame" >/dev/null 2>&1 || { echo NO_PYGAME; exit 1; }
 command -v ffmpeg >/dev/null || { echo NO_FFMPEG; exit 1; }
-echo OK' | grep -q OK || die "la validacion en la consola fallo (falta pygame o ffmpeg, o hay un error de sintaxis)"
+echo OK' | grep -q OK || die "la validacion en la consola fallo (falta pygame o ffmpeg, un fichero o un idioma, o hay un error de sintaxis)"
 
 say "migrando la configuracion ..."
 ssh_run "SCREENSTREAM_MODE='$MODE' SCREENSTREAM_PORT='$PORT' SCREENSTREAM_TARGET='$TARGET' python3 - <<'PY'

@@ -47,6 +47,14 @@ rm -f /userdata/screenstream/screencastd.py
 rm -f /userdata/screenstream/ui.py
 rm -f /userdata/screenstream/layout.py
 rm -f /userdata/screenstream/inputmap.py
+rm -f /userdata/screenstream/ipedit.py
+rm -f /userdata/screenstream/uiactions.py
+rm -f /userdata/screenstream/i18n.py
+rm -f /userdata/screenstream/menu.py
+rm -f /userdata/screenstream/gamelist_entry.py
+rm -f /userdata/screenstream/url.txt
+rm -rf /userdata/screenstream/locale
+rm -rf /userdata/screenstream/__pycache__
 rm -f /userdata/screenstream/stream.sh
 rm -f /userdata/screenstream/discover.py
 rm -f /userdata/screenstream/config.json
