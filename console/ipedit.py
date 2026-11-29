@@ -4,9 +4,9 @@
 Logica pura: edita los cuatro octetos de una IP. Vive aparte para que se
 pueda testear sin pygame (el PC de desarrollo no lo tiene).
 
-Se usa desde la UI cuando se pulsa X sobre el campo DESTINO: izquierda y
-derecha eligen octeto, arriba y abajo lo suben o lo bajan, A confirma y
-B cancela.
+It's used by menu.py in Settings > Destination > "Enter IP manually":
+left and right choose the octet, up and down raise or lower it (L1/R1, by tens),
+A confirms and B cancels.
 
 Vive en la consola en: /userdata/screenstream/ipedit.py
 """

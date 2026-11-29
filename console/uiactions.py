@@ -1,36 +1,34 @@
 #!/usr/bin/env python3
-"""ScreenStream - que hace cada boton del mando.
+"""ScreenStream - what each gamepad button does.
 
-Tabla pura (no importa pygame) para poder testearla en un PC normal. La
-app pygame la consulta en vez de decidirlo en medio del bucle de eventos.
+Pure table (doesn't import pygame) so it can be tested on a normal PC. It
+translates the button (inputmap name) into a navigation action; what that
+action does depends on the screen, and menu.py decides it.
 
-Vive en la consola en: /userdata/screenstream/uiactions.py
+Lives on the console at: /userdata/screenstream/uiactions.py
 """
 
-# nombre del boton (el de inputmap) -> accion
+# button name (inputmap's) -> navigation action
 ACCIONES = {
-    "a": "toggle",        # encender / apagar el stream
-    "b": "quit",          # salir a EmulationStation
-    "start": "help",      # pantalla de ayuda
-    "fn": "help",         # el boton de Funcion tambien
-    "select": "diag",     # panel de diagnostico
-    "y": "diag",          # el spec asigna Y al diagnostico
-    "x": "edit_target",   # editor de la IP de destino
-    "left": "prev",       # recorrer la fila de campos (horizontal)
-    "right": "next",
-    "up": "minus",        # cambiar el valor (vertical)
-    "down": "plus",
-    "l1": "minus",
-    "r1": "plus",
-    "l2": "minus",
-    "r2": "plus",
-    "l3": "minus",
-    "r3": "plus",
+    "a": "accept",        # select / confirm
+    "b": "back",          # back out without touching anything (on Home: exit)
+    "start": "menu",      # open / close Settings
+    "select": "help",     # how to watch it on the TV
+    "fn": "help",         # the Function button too
+    "y": "diag",          # technical diagnostics
+    "up": "up",
+    "down": "down",
+    "left": "left",
+    "right": "right",
+    "l1": "page_prev",    # in the editors: -10
+    "r1": "page_next",    # in the editors: +10
+    "l2": "page_prev",
+    "r2": "page_next",
 }
 
 
 def accion_de(nombre):
-    """Devuelve la accion de un boton, o None si ese boton no hace nada."""
+    """Returns the action of a button, or None if that button does nothing."""
     if nombre is None:
         return None
     return ACCIONES.get(nombre)
