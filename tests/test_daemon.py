@@ -152,7 +152,8 @@ def test_detecta_un_encoder_ajeno(tmp_path):
     raiz = tmp_path / "proc"
     (raiz / "1234").mkdir(parents=True)
     (raiz / "1234" / "cmdline").write_bytes(
-        b"/usr/bin/ffmpeg\x00-hide_banner\x00-f\x00fbdev\x00-i\x00/dev/fb0\x00")
+        b"/usr/bin/ffmpeg\x00-hide_banner\x00-f\x00fbdev\x00-i\x00/dev/fb0\x00"
+        b"-f\x00mpegts\x00udp://10.0.0.5:8008\x00")
     (raiz / "5678").mkdir()
     (raiz / "5678" / "cmdline").write_bytes(b"/usr/bin/bash\x00-c\x00otro\x00")
     pids = screencastd.encoder_pids(str(raiz))
@@ -478,3 +479,17 @@ def test_tras_una_tanda_que_fue_bien_la_espera_vuelve_al_principio():
     # a player watched it for minutes and left: the next one shouldn't wait 30 s
     espera, i = screencastd.siguiente_espera(4, duracion=120)
     assert espera == 1 and i == 1
+
+
+def test_leer_la_pantalla_sin_emitir_no_es_un_encoder(tmp_path):
+    # a capture of the screen to a pipe or a file (a screenshot, the meter's
+    # reference) doesn't compete for the destination: it used to block the daemon's relaunches
+    raiz = tmp_path / "proc"
+    for pid, cmd in (("100", b"ffmpeg\x00-f\x00fbdev\x00-i\x00/dev/fb0\x00-f\x00rawvideo\x00pipe:1\x00"),
+                     ("200", b"ffmpeg\x00-f\x00fbdev\x00-i\x00/dev/fb0\x00-frames:v\x001\x00/tmp/x.png\x00"),
+                     ("300", b"ffmpeg\x00-f\x00fbdev\x00-i\x00/dev/fb0\x00-listen\x001\x00"
+                             b"-f\x00mpegts\x00http://0.0.0.0:8008/stream.ts\x00"),
+                     ("400", b"ffmpeg\x00-f\x00fbdev\x00-i\x00/dev/fb0\x00-f\x00rtp\x00rtp://10.0.0.5:8008\x00")):
+        (raiz / pid).mkdir(parents=True)
+        (raiz / pid / "cmdline").write_bytes(cmd)
+    assert screencastd.encoder_pids(str(raiz)) == ["300", "400"]

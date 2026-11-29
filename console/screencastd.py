@@ -177,11 +177,18 @@ def port_in_use(port):
     return (":%d " % int(port)) in out.replace("\t", " ")
 
 
-def encoder_pids(proc_root="/proc"):
-    """PIDs de los ffmpeg que estan leyendo fbdev.
+# what makes an ffmpeg that reads the screen an emitter: a network output
+_SALIDAS_DE_RED = ("udp://", "rtp://", "http://", "tcp://")
 
-    En modo UDP ffmpeg no abre ningun puerto local (envia a destino:port),
-    asi que mirar los puertos no sirve: hay que mirar los procesos.
+
+def encoder_pids(proc_root="/proc"):
+    """PIDs of the ffmpeg that read fbdev AND emit over the network.
+
+    In UDP mode ffmpeg doesn't open any local port (it sends to destination:port),
+    so looking at the ports doesn't work: you have to look at the processes. Only
+    the ones that emit count: a capture of the screen to a pipe or a file (a
+    screenshot, the latency meter's reference) doesn't compete for the
+    destination, and it used to block the relaunches with "another encoder running".
     """
     pids = []
     try:
@@ -196,7 +203,7 @@ def encoder_pids(proc_root="/proc"):
                 cmd = fh.read().replace(b"\0", b" ").decode("utf-8", "replace")
         except OSError:
             continue
-        if "ffmpeg" in cmd and "fbdev" in cmd:
+        if "ffmpeg" in cmd and "fbdev" in cmd and any(x in cmd for x in _SALIDAS_DE_RED):
             pids.append(entry)
     return sorted(pids, key=int)
 
