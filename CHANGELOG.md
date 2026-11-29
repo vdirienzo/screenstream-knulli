@@ -8,14 +8,16 @@
   `setpts=N/fps`). En HTTP/TCP la captura se ponía al día al doble de velocidad tras esperar al
   reproductor, y VLC heredaba la espera como retraso (más de 30 s). `+initial_discontinuity` hace
   que el reproductor resincronice cuando un cambio de ajuste reinicia el encoder.
-- **Modo RTP + SDP**: H.264 crudo por RTP; `stream.sdp` en la carpeta compartida. Con mpv, 0,31 s
-  (lo más rápido medido; ~35 ms menos que MPEG-TS).
+- **El retraso de HTTP/TCP, medido**: con un receptor que va al ritmo de las marcas de tiempo y que
+  se conecta 4 s tarde, 3,741 s con el pipeline antiguo y 0,611 s con el nuevo.
+- **Modo RTP + SDP**: H.264 crudo por RTP; `stream.sdp` en la carpeta compartida. Con mpv, 0,116 s
+  (lo más rápido medido; ~30 ms menos que MPEG-TS). Banco con pantalla estática: es el mejor caso.
 - **`tools/watch.sh`**: abre mpv, ffplay o VLC con sus flags de baja latencia.
 - **`tools/bench.py`**: banco de latencia v2. Mide el comando del propio daemon, para ES una sola
   vez, N rondas por variante, y prueba receptores, power save, prioridad bajo carga y perfiles.
 - `wifi_powersave_off` y `encoder_nice` en `config.json`, **desactivados por defecto** porque el
-  banco no midió mejora suficiente: el power save no cambia la latencia a este bitrate, y subir la
-  prioridad del encoder ahorra ~43 ms bajo carga a costa de CPU del juego.
+  banco no midió mejora suficiente: el power save no cambia la latencia en UDP (en HTTP ahorra
+  ~22 ms), y subir la prioridad del encoder no la mejoró bajo carga.
 - README: hardware real, arquitectura, latencias por receptor, perfiles y ajustes del sistema.
 
 ### Añadido

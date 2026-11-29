@@ -98,8 +98,8 @@ def test_acepta_el_modo_rtp():
 
 
 def test_por_defecto_no_se_toca_el_ahorro_de_energia_del_wifi():
-    # measured (bench, 2026-11-29): with ~2.6 Mbps the latency is the same with
-    # power save on or off (0.374 vs 0.376 s): it isn't worth the battery
+    # measured (bench, 2026-11-29): in UDP the latency is the same with power save
+    # on or off (0.183 vs 0.179 s): opt-in, it costs battery
     clean, errors = sscfg.validate({})
     assert clean["wifi_powersave_off"] is False
 
@@ -119,5 +119,5 @@ def test_la_prioridad_del_encoder_va_de_menos_20_a_19():
 
 
 def test_por_defecto_el_encoder_no_le_quita_cpu_al_juego():
-    # measured under load: nice -10 saves ~43 ms, but it takes CPU from the game
+    # measured under load: raising the priority didn't improve the latency
     assert sscfg.DEFAULT_CONFIG["encoder_nice"] == 0

@@ -133,19 +133,20 @@ On a PC the quickest way is `tools/watch.sh`, which opens the player with its lo
 (the first one it finds: mpv, ffplay, VLC):
 
 ```bash
-tools/watch.sh --mode udp --port 8008                      # mpv, ~0.35 s
-tools/watch.sh --player ffplay --mode udp --port 8008      # ~0.39 s
-tools/watch.sh --mode rtp --host 192.168.100.212           # RTP + SDP, ~0.31 s (fastest)
+tools/watch.sh --mode udp --port 8008                      # mpv, ~0.14 s
+tools/watch.sh --player ffplay --mode udp --port 8008      # ~0.19 s
+tools/watch.sh --mode rtp --host 192.168.100.212           # RTP + SDP, ~0.12 s (fastest)
 tools/watch.sh --player vlc --mode http --print            # only prints the command
 ```
 
-By hand (latencies measured with the bench, from the console screen to the frame on the PC):
+By hand (latencies measured with the bench, from the console screen to the frame on the PC, on the
+static test screen; * measured with ffmpeg and the same flags, without ffplay's window):
 
 | Player | Command | Latency |
 |---|---|---|
-| **mpv** (RTP) | `mpv --profile=low-latency --untimed --demuxer-lavf-o-add=protocol_whitelist=[file,udp,rtp] stream.sdp` | **0.31 s** |
-| **mpv** (UDP) | `mpv --profile=low-latency --untimed udp://@:8008` | 0.35 s |
-| **ffplay** (UDP) | `ffplay -fflags nobuffer -flags low_delay -framedrop -sync ext udp://@:8008` | 0.39 s |
+| **mpv** (RTP) | `mpv --profile=low-latency --untimed '--demuxer-lavf-o-add=protocol_whitelist=[file,udp,rtp]' stream.sdp` | **0.12 s** |
+| **mpv** (UDP) | `mpv --profile=low-latency --untimed udp://@:8008` | 0.14 s |
+| **ffplay** (UDP) | `ffplay -fflags nobuffer -flags low_delay -framedrop -sync ext udp://@:8008` | ~0.19 s * |
 | **VLC** | `vlc --network-caching=100 udp://@:8008` (or `http://192.168.100.212:8008/stream.ts`) | not measured (see below) |
 | **Kodi** | Sources → Network → Add URL → `http://192.168.100.212:8008/stream.ts` | — |
 | **Android TV / Fire TV** | VLC or MX Player → open the URL | — |
@@ -183,9 +184,14 @@ any IP without discovery, at the cost of ~0.5 s more latency.
 
 ## Performance: what was measured and what was chosen
 
-Everything in this section comes from the latency bench (`tools/bench.py`, 2026-11-29, RG40XX-H on
-KNULLI, 5 GHz Wi-Fi, 3 rounds per variant): a pure colour marker in the framebuffer and its arrival
-at the receiver, independent of the container's timestamps.
+Everything in this section comes from the latency bench (`tools/bench.py`, 2026-11-29 session,
+RG40XX-H on KNULLI, 5 GHz Wi-Fi, 3 rounds per variant, console/PC clock offset measured over UDP to
+±1.5 ms): a pure colour marker in the framebuffer and its arrival at the receiver, independent of
+the container's timestamps. Raw data: `docs/bench-2026-11-29.json`.
+
+**Bench limitation:** the test screen is black and red with no motion, so the stream runs at
+~0.1 Mbps. Latencies and CPU are the **best case**: a game with motion raises the bitrate
+(2.5-3 Mbps measured on EmulationStation) and the encoder's CPU.
 
 ### The real hardware
 
@@ -193,9 +199,9 @@ at the receiver, independent of the container's timestamps.
   `schedutil` governor. *(It is not an A55/G52: that is a different SoC.)*
 - **No usable hardware video encoder**: ffmpeg 7.1.1 lists `h264_v4l2m2m`, but there is no
   `/dev/video*` (only `v4l-subdev*`); the Cedar engine (`/dev/cedar_dev`) needs Allwinner's
-  proprietary libcedarc. Encoding is **software libx264**: ~1.1-1.3 cores at 30 fps.
+  proprietary libcedarc. Encoding is **software libx264**: ~1.3 cores at 30 fps.
 - **RTL8821CS Wi-Fi** (SDIO), 5 GHz, 434 Mbit/s PHY. TCP console → PC: 10-16 Mbps with power
-  saving on (KNULLI's default), 27-28 Mbps without it. The stream uses 2.5-3 Mbps.
+  saving on (KNULLI's default), 27-28 Mbps without it.
 
 ### Architecture
 
@@ -207,48 +213,61 @@ to the transport (UDP, HTTP, TCP or RTP).
 
 ### Latency by receiver and transport
 
-| Variant | Latency (median, min-max) | Encoder CPU |
-|---|---|---|
-| **RTP + mpv** | **0.310 s** (0.301-0.316) | 100 % |
-| UDP (MPEG-TS) + mpv | 0.347 s (0.320-0.355) | 106 % |
-| RTP + ffplay | 0.355 s (0.333-0.357) | 133 % |
-| UDP + ffplay | 0.385 s (0.369-0.388) | 132 % |
-| UDP + plain ffmpeg (what the old bench measured) | 1.06-1.10 s | — |
+| Variant | Latency (median, min-max) |
+|---|---|
+| **RTP + mpv** | **0.116 s** (0.116-0.118) |
+| UDP (MPEG-TS) + mpv | 0.143 s (0.139-0.153) |
+| RTP + ffmpeg with ffplay's flags | 0.157 s (0.147-0.171) |
+| UDP + ffmpeg with ffplay's flags | 0.194 s (0.183-0.198) |
+| UDP + plain ffmpeg (the old bench's receiver) | 0.716 s (0.704-0.790) |
 
-- **The receiver is most of the latency**: the same stream takes 1.1 s with plain ffmpeg and
-  0.35 s with mpv. The "0.85 s" the old bench measured was mostly its receiver.
-- **RTP saves ~35 ms** over MPEG-TS (no PCR, no demuxer buffer).
-- **VLC** could not be measured automatically: its snapshot filter with a dummy video output drops
-  frames by itself. In a local test it adds ~0.7 s over ffplay even with `--network-caching=100`.
-  For the lowest latency, use mpv or ffplay.
-- The 80-120 ms target is not reachable with software x264 at 640×480 on this SoC: the whole chain
-  (30 fps capture, encoding, network, decoding) lands at ~0.3 s.
+- **The receiver is most of the latency**: the same stream takes 0.72 s with plain ffmpeg and
+  0.14 s with mpv. The "0.85 s" the old bench measured was mostly its receiver.
+- **RTP saves ~30-40 ms** over MPEG-TS (no PCR, no demuxer buffer).
+- mpv was measured with `--untimed` (each frame as soon as it is decoded), and "ffmpeg with
+  ffplay's flags" is ffmpeg with `-fflags nobuffer -flags low_delay` dumping raw video: ffplay's
+  pipeline without its window.
+- **VLC could not be measured automatically**: its snapshot filter with a dummy video output drops
+  frames by itself. It always keeps a buffer (`--network-caching`): for the lowest latency use mpv
+  or ffplay.
+
+### The HTTP/TCP delay, measured
+
+With a receiver that follows the timestamps (like a player) and connects 4 s after the stream
+starts:
+
+| Pipeline | Latency | Encoder fps |
+|---|---|---|
+| old (`setpts=N/fps`) | **3.741 s** (3.703-3.750) | 39-42 (catching up) |
+| new (capture clock) | **0.611 s** (0.596-0.622) | 29.8 |
+
+The old pipeline inherited the wait: that is what drove VLC to more than 30 s of delay. With the
+new one, HTTP latency matches UDP with the same receiver (0.596 s).
 
 ### Profiles (Settings → Quality)
 
 | Profile | fps / GOP | Latency | Encoder CPU |
 |---|---|---|---|
-| **Smooth** (maximum smoothness) | 30 / 6 | 0.385 s | 132 % |
-| **Balanced** | 24 / 6 | 0.400 s | 122 % |
-| **Light** (slow Wi-Fi or demanding game) | 20 / 10 | 0.458 s | 109 % |
+| **Smooth** (maximum smoothness) | 30 / 6 | 0.194 s | 130 % |
+| **Balanced** | 24 / 6 | 0.233 s | 121 % |
+| **Light** (slow Wi-Fi or demanding game) | 20 / 10 | 0.286 s | 106 % |
 
 ### System tuning
 
-- **Wi-Fi power saving** (`wifi_powersave_off` in `config.json`, default `false`). Turning it off
-  doubles TCP throughput but **does not change the latency** at this bitrate (0.374 s with it,
-  0.376 s without). When enabled, the daemon turns it off while streaming and restores it on stop.
+- **Wi-Fi power saving** (`wifi_powersave_off` in `config.json`, default `false`). Over UDP it
+  does not change the latency (0.183 s on, 0.179 s off); over HTTP it saves ~22 ms (0.199 vs
+  0.177 s), and it doubles TCP throughput. When enabled, the daemon turns it off while streaming and
+  restores it on stop (not if killed with `kill -9`).
 - **Encoder priority** (`encoder_nice`, default `0`). With 3 cores busy (like a heavy emulator) the
-  latency rises to 0.50 s; with `-10` it drops to 0.46 s, but the encoder takes CPU away from the
-  game. By default the game wins.
-- **Timestamps come from the capture clock** (`-use_wallclock_as_timestamps`): previously every
-  frame was stamped 1/fps after the previous one, and after waiting for the player (HTTP/TCP) or an
-  encoder stall the capture caught up faster than real time. VLC inherited that wait as delay (more
-  than 30 s was observed). When the encoder restarts after a settings change,
-  `+initial_discontinuity` tells the player to resynchronise.
+  latency rises from 0.19 to 0.35 s, and raising the priority **did not improve it** (0.345 /
+  0.438 / 0.451 s with nice 0 / -5 / -10). By default the game keeps its CPU.
+- **Timestamps come from the capture clock** (`-use_wallclock_as_timestamps`): see the HTTP/TCP
+  table. When the encoder restarts after a settings change, `+initial_discontinuity` tells the
+  player to resynchronise.
 - **The PC's firewall** must let the stream's UDP port in (with RTP also the next one, for RTCP),
   e.g. `sudo ufw allow 8000:8010/udp`.
 
-To repeat the measurement (it stops EmulationStation for a few minutes and restores it):
+To repeat the measurement (it stops EmulationStation for ~20 minutes and restores it):
 
 ```bash
 python3 tools/bench.py --dry-run                     # the variants and their ffmpeg command
@@ -338,13 +357,16 @@ Details that cost time:
   framebuffer at start-up, waits for the client and the capture then catches up at double speed
   (measured: 15.9 s of video in 9.5 s). With capture-clock timestamps it is real time.
 - **An ffmpeg receiver that dumps raw video does not follow the timestamps**: it decodes as fast as
-  data arrives, so it cannot see a timestamp delay. That needs a player that paces itself (mpv
-  without `--untimed`, VLC).
+  data arrives, so it cannot see a timestamp delay. That needs a receiver that paces itself
+  (`ffmpeg -readrate 1`, VLC). Note: `mpv --vo=image` does not pace either, even without
+  `--untimed` (3 s of video in 0.21 s).
 - **In an SDP, `c=` is where the media arrives** (the receiver). With the console's IP, ffmpeg and
   mpv fail with `bind failed: Cannot assign requested address`.
 - **With `-probesize 32` a receiver joining a running stream does not know the frame size** (it has
   not seen an SPS): ffplay copes, ffmpeg writing raw video outputs garbage.
 - **Flatpak VLC has its own `/tmp`**: what it writes there does not show up on the PC.
+- **Reading the console's clock over ssh skews it by ~0.17 s**: the console reads its time at the
+  end of a handshake that takes hundreds of ms, not at the midpoint. Over UDP, one ~3 ms round trip.
 - KNULLI networks may be **WPA2+WPA3**: if it will not connect, drop to WPA1+WPA2 or enable the
   experimental `WIRELESS_HYBRID_FIX` service in *System Settings → Services*.
 

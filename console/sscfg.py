@@ -27,13 +27,13 @@ DEFAULT_CONFIG = {
     "swap_ab": False,
     # idioma del panel: "auto" sigue al de la consola (knulli.conf)
     "language": "auto",
-    # turn off Wi-Fi power save while streaming. Measured (bench, 2026-11-29):
-    # it doubles TCP throughput (10-16 -> 27-28 Mbps) but with a ~2.6 Mbps stream
-    # the latency is the same (0.374 vs 0.376 s). Opt-in: not worth the battery.
+    # turn off Wi-Fi power save while streaming. Measured (bench, 2026-11-29,
+    # static screen): in UDP the latency is the same (0.183 vs 0.179 s); in HTTP it
+    # saves ~22 ms and doubles TCP throughput. Opt-in: it costs battery.
     "wifi_powersave_off": False,
     # encoder priority (nice): negative = more priority than the game.
-    # Measured with 3 cores busy: -10 saves ~43 ms (0.502 -> 0.459 s) but
-    # takes CPU from the game. Default 0: the game comes first.
+    # Measured with 3 cores busy: raising it didn't improve the latency
+    # (0.345 / 0.438 / 0.451 s with 0 / -5 / -10). Default 0: the game keeps its CPU.
     "encoder_nice": 0,
 }
 
