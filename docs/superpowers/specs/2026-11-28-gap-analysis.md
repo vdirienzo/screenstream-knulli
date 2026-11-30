@@ -19,10 +19,8 @@
 | G7 | HTTP con varios clientes | **No es posible** sin el daemon en el camino | 1 cliente siempre |
 | G8 | "Editar la IP de destino desde la UI" | **No resuelto** | editor numérico con D-pad |
 | G9 | Mecanismo nativo de hooks (`ports_hooks.sh`) | **Descubierto, no usado** | fuera de alcance, anotado |
-| G10 | Coste de CPU de la UI sobre fb0 | **Sin medir** | paso de plan: medir y limitar el repintado |
+| G10 | Coste de CPU de la UI sobre fb0 | **Medido (2026-11-29): 2 % de un núcleo** | cerrado: el panel no abre el mixer de audio que no usa, y el banco ya lo muestrea |
 | G11 | Typo "condiciones reales" en chino | Cosmético | corregido |
-
----
 
 ## G1 — ES y la UI se pelean por el framebuffer → **VERIFICADO, sin riesgo**
 
@@ -240,15 +238,43 @@ Queda anotado como **fuera de alcance** de la v0.3.0 y como candidato natural pa
 
 ---
 
-## G10 — Coste de CPU de la UI: sin medir
+## G10 — Coste de CPU de la UI sobre fb0 → **MEDIDO (2026-11-29)**
 
-La UI escribe 1,2 MB por frame en `fb0`. A 30 fps son 37 MB/s de memcpy, sobre un A53 de 4 núcleos
+**Suposición:** la UI escribe 1,2 MB por frame en fb0, que son 37 MB/s sobre un A53 de 4 núcleos
 que ya tiene el encoder ocupando ~1.
 
-**Acción (paso de plan):** medir el consumo de la UI con el encoder activo. Si molesta, la UI
-**repinta solo cuando el estado cambia** (no a 30 fps fijos), lo que además encaja con el diseño
-de "refrescar a 4 Hz el estado". La UI debe ser *reactiva*: redibuja al cambiar un valor o al
-llegar un estado nuevo, no en bucle.
+**Medición:** `utime+stime` del proceso del panel (el método de `tools/glass_ref.py`), con
+EmulationStation parado y el panel lanzado como lo lanza ES (ES tiene que soltar la pantalla: su
+API `/launch` responde 200 y no lanza nada).
+
+| Métrica | Medido |
+|---|---|
+| CPU del panel, stream apagado | 6,7-7,3 % de un núcleo |
+| CPU del panel, stream en marcha | 8,2-9,4 % |
+| Repintados, stream en marcha | **1,40/s** (mediana del intervalo: 0,435 s) |
+| Repintados, stream apagado | **0 en 20 s** |
+| Tráfico de píxeles | **1,72 MB/s** (no 37) |
+| `write()` a `/dev/fb0` | **0** (strace, 12 s, 12 hilos) |
+
+**Dos hallazgos:**
+
+1. **El mecanismo no era el que se suponía.** El panel **mapea** fb0 y dibuja con EGL/GLES sobre
+   la GPU Mali; nunca lo escribe con `write()`. La cifra de bytes (1,2 MB) era correcta, la del
+   tráfico no: 21 veces menos.
+2. **El coste real estaba en el audio, no en fb0.** `pygame.init()` abría el dispositivo de audio
+   (PipeWire) para un panel que no reproduce ningún sonido: con `SDL_AUDIODRIVER=dummy` el panel
+   pasa de **6,7 % a 1,7 %** de un núcleo. El sonido del juego lo captura el daemon, no el
+   panel.
+
+**Cerrado (2026-11-29):** el arreglo es una línea (`SDL_AUDIODRIVER=dummy` antes de importar
+pygame, con un test que lo fija) y el banco ya muestrea el panel (`tools/glass_ref.py` lo cuenta
+con el emulador y el encoder). Medido en la consola con el código instalado: **2 % de un núcleo**,
+sin ningún descriptor de audio abierto.
+
+**Salvedad del reloj:** el governor `schedutil` baja los núcleos a 480-1008 MHz con carga, así que
+las cifras absolutas dependen de si la consola está ocupada (con el juego corriendo, ~2× más).
+
+---
 
 ---
 

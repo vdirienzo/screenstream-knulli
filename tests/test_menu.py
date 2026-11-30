@@ -482,12 +482,14 @@ def test_mpv_en_udp_con_su_linea_de_baja_latencia():
     assert "tools/watch.sh --mode udp" in codigo
 
 
-def test_mpv_con_sonido_no_usa_untimed():
-    # mpv's manual: --untimed breaks a stream with audio
+def test_mpv_con_sonido_no_sincroniza_la_imagen_con_el_audio():
+    # mpv holds the picture until the audio catches up: that is where the
+    # delay with sound comes from (measured: 1,36 s with the default and
+    # 0,21 s with --video-sync=desync)
     status = dict(STATUS, audio=True)
     nav, _ = _guia("mpv on a PC", status)
     codigo = [p["text"] for p in _vista(nav, status)["steps"] if p["style"] == "code"]
-    assert "mpv --profile=low-latency udp://@:8008" in codigo
+    assert "mpv --profile=low-latency --video-sync=desync udp://@:8008" in codigo
     assert "tools/watch.sh --mode udp --audio" in codigo
 
 

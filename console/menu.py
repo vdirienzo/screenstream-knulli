@@ -91,8 +91,8 @@ ROW_HELP = {
     "mode": N_("How the TV or PC receives the picture."),
     "target": N_("The TV or PC that receives the picture."),
     "quality": N_("The smoothness of the picture and the load on the Wi-Fi."),
-    "audio": N_("Also send the game's sound. Experimental: to keep them in sync, the "
-                "player delays the picture."),
+    "audio": N_("Also send the game's sound. Experimental: the picture and the sound do "
+                "not stay in sync (use UDP)."),
     "language": N_("The language of this panel."),
     "advanced": N_("Port, frames per second and keyframes. Usually there's no "
                    "need to touch them."),
@@ -166,11 +166,28 @@ def vlc_url(status):
 
 
 def mpv_command(status):
-    """The mpv line for the console's mode: low-latency, and --untimed without sound
-    (mpv's manual: with audio it breaks)."""
+    """The mpv line for the console's mode.
+
+    With sound, the video is NOT synced to the audio clock: mpv holds the
+    picture until the audio catches up, and that is where the delay with
+    sound comes from (measured on the PC with a game, 2026-11-29, same
+    stream and same second):
+
+        mpv --no-audio --untimed ............ 0,200 s
+        mpv (by default, --video-sync=audio)  1,364 s
+        mpv --video-sync=desync ............. 0,210 s
+
+    The console's transport is not the problem: the video packets arrive on
+    the PC with "arrival - timestamp = 0 +- 9 ms" and the audio and the video
+    inside the MPEG-TS are 10-20 ms apart. --video-sync=desync is what
+    Moonlight and Sunshine do: the audio keeps its clock, the picture does
+    not wait for it.
+    """
     mode = status.get("mode", "udp")
     partes = ["mpv", "--profile=low-latency"]
-    if not (status.get("audio") and mode != "tcp"):
+    if status.get("audio") and mode != "tcp":
+        partes.append("--video-sync=desync")
+    else:
         partes.append("--untimed")
     if mode == "rtp":
         partes += ["--demuxer-lavf-o-add=protocol_whitelist=[file,udp,rtp]", "stream.sdp"]

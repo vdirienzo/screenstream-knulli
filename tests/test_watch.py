@@ -87,10 +87,13 @@ def test_rechaza_un_reproductor_desconocido():
     assert r.returncode != 0
 
 
-def test_con_audio_mpv_va_sin_untimed():
-    # mpv's manual: --untimed breaks a stream with audio
+def test_con_audio_mpv_no_sincroniza_la_imagen_con_el_audio():
+    # mpv holds the picture until the audio catches up: that is where the
+    # delay with sound comes from (measured: 1,36 s with the default and
+    # 0,21 s with --video-sync=desync)
     linea = _print("--player", "mpv", "--mode", "udp", "--audio")
-    assert "--profile=low-latency" in linea and "--untimed" not in linea
+    assert "--profile=low-latency" in linea and "--video-sync=desync" in linea
+    assert "--untimed" not in linea
 
 
 def test_sin_audio_el_sdp_es_solo_video():

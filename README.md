@@ -184,8 +184,8 @@ See [The interface](#the-interface) for the details.
 
 On a PC the quickest way is `tools/watch.sh`, which opens the player with its low-latency flags
 (the first one it finds: mpv, ffplay, VLC). It takes `--mode udp|http|tcp|rtp`, `--host`, `--port`,
-`--player`, `--print` and `--audio` (when the console sends sound: mpv without `--untimed`, and
-the RTP SDP with the Opus session):
+`--player`, `--print` and `--audio` (when the console sends sound: mpv with
+`--video-sync=desync`, and the RTP SDP with the Opus session):
 
 ```bash
 tools/watch.sh --mode udp --port 8008                      # mpv, ~0.16 s on screen
@@ -265,10 +265,18 @@ the container's timestamps. Raw data: `docs/bench-2026-11-29.json`.
 ### The real hardware
 
 - **Allwinner H700 (H616 family): 4× Cortex-A53 at 1.512 GHz**, 973 MB RAM, Mali-G31 GPU,
-  `schedutil` governor. *(It is not an A55/G52: that is a different SoC.)*
+  `schedutil` governor. *(It is not an A55/G52: that is a different SoC.)* The governor takes the
+  cores down to **480-1008 MHz under load** and back to 1.704 MHz idle: the CPU figures below are
+  measured with the console busy (a game running), which is about twice what the same work costs
+  on an idle console. The ratios between options do not change.
 - **No usable hardware video encoder**: ffmpeg 7.1.1 lists `h264_v4l2m2m`, but there is no
   `/dev/video*` (only `v4l-subdev*`); the Cedar engine (`/dev/cedar_dev`) needs Allwinner's
   proprietary libcedarc. Encoding is **software libx264**: ~1.3 cores at 30 fps.
+- **The colour conversion is the biggest single cost** (BGRA→YUV420p, ~0,3-0,6 cores depending on
+  the clock). It cannot be avoided inside ffmpeg: swscale has no unscaled BGRA→YUV420p converter,
+  the `fbdev` demuxer only offers `-framerate`, and the H700's own scaler (G2D) is not exposed in
+  this kernel. Measured: every `-sws_flags`, every `scale` to the same size and `-pix_fmt` move it
+  by less than 0,04 cores (noise).
 - **RTL8821CS Wi-Fi** (SDIO), 5 GHz, 434 Mbit/s PHY. TCP console → PC: 10-16 Mbps with power
   saving on (KNULLI's default), 27-28 Mbps without it.
 
@@ -367,10 +375,24 @@ Measured with Aliens running (2026-11-29), *Settings → Audio → On*:
   `-isync 0` aligns them, since both use the system clock: 0 duplicated frames instead of ~100 in
   8 s. And in silence VBR Opus makes tiny packets that the TS muxer gathered for up to 100 ms, so
   the sound uses CBR, one packet per PES.
-- **Still open.** With a game running, every player that keeps picture and sound together delays
-  the picture. Neither the codec (Opus, AAC, MP2) nor VLC's caching made a difference, so the
-  option is **experimental and off by default**. The robust design is the one game-streaming
-  clients use (Moonlight): the sound in its own stream, played without syncing the picture to it.
+- **Where the delay with sound comes from (measured 2026-11-29, same stream and same second).**
+  It is the **player**, not the console: the video packets arrive on the PC with
+  `arrival − timestamp = 0 ± 9 ms`, and the sound and the picture inside the MPEG-TS are 10-20 ms
+  apart. What costs the delay is the player holding the picture until the audio catches up:
+
+  | mpv, UDP with sound | Latency of the picture |
+  |---|---|
+  | `--no-audio --untimed` | 0,200 s |
+  | by default (`--video-sync=audio`) | **1,364 s** |
+  | `--video-sync=desync` | **0,210 s** |
+  | `--untimed` alone | 1,597 s (it fixes nothing) |
+
+  `--video-sync=desync` is what Moonlight and Sunshine do: the sound keeps its clock, the picture
+  does not wait for it. The panel's guide and `watch.sh --audio` use it.
+- **Two modes are not reliable with sound** (measured): in **HTTP** the sound and the picture do
+  not stay in sync (the player sees the sound 7,5 s away from the picture) and in **RTP** the
+  sound is in another session with its own clock (the picture arrived 8,8 s late once in seven
+  runs). **Use UDP with sound**, and the option stays **experimental and off by default**.
 
 ### The HTTP/TCP delay, measured
 
@@ -452,8 +474,12 @@ SCREENSTREAM_PASS=linux python3 tools/bench.py       # the full session
 - Turn it on in *Settings → Audio* (it is off by default). TCP has no sound: use UDP, HTTP or RTP.
 - With RTP, open the console's `stream.sdp` (it describes the sound too) or use
   `tools/watch.sh --mode rtp --audio`; the PC's firewall must let in ports 8008-8011.
-- mpv with `--untimed` breaks a stream with sound (its manual says so): leave the flag out, as the
-  panel's guide and `watch.sh --audio` do.
+- **Use UDP with sound.** In HTTP the sound and the picture do not stay in sync (measured: the
+  player sees the sound 7,5 s away from the picture) and in RTP the sound is in another session
+  with its own clock (measured: the picture arrived 8,8 s late once in seven runs).
+- In mpv, the picture must not wait for the audio clock: `--video-sync=desync` (measured: 0,21 s
+  with sound, against 1,36 s with mpv's default). That is what the panel's guide and
+  `watch.sh --audio` use.
 
 **The console's screen looks different (or black) on the TV.**
 - Expected: the framebuffer is captured as-is, while the emulator keeps running on the console.

@@ -15,7 +15,8 @@
 # In RTP the players need an SDP (codec and port): it's generated here.
 # --print-sdp prints it (the bench uses it).
 # --audio: the console sends the game's sound too (Settings -> Audio): mpv goes
-# without --untimed (its manual: it breaks a stream with audio) and the SDP
+# with --video-sync=desync (the picture does not wait for the audio clock:
+# that is where the delay with sound comes from) and the SDP
 # describes the Opus session, two ports up.
 set -euo pipefail
 
@@ -86,7 +87,11 @@ fi
 case "$PLAYER" in
     mpv)
         CMD=(mpv --profile=low-latency)
-        [ "$AUDIO" -eq 1 ] || CMD+=(--untimed)
+        # with sound the picture is not synced to the audio clock: mpv holds
+        # the video until the audio catches up, and that is where the delay
+        # with sound comes from (measured on the PC, 2026-11-29: 1,36 s with
+        # the default --video-sync=audio and 0,21 s with --video-sync=desync)
+        if [ "$AUDIO" -eq 1 ]; then CMD+=(--video-sync=desync); else CMD+=(--untimed); fi
         [ "$MODE" = rtp ] && CMD+=("--demuxer-lavf-o-add=protocol_whitelist=[file,udp,rtp]")
         ;;
     ffplay)

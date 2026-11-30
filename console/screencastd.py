@@ -74,6 +74,12 @@ STREAM_KEYS = ("mode", "target", "port", "fps", "gop", "preset", "audio")
 #     the monitor (~0.4 s: what's left until the speaker plays it, not how old the
 #     sound is) and the picture waited for it (measured: 0.46 s instead of 0.07 s).
 AUDIO_INPUT = ["-isync", "0", "-f", "pulse", "-use_wallclock_as_timestamps", "1",
+               # +nobuffer, like the screen's input: without it the pulse input
+               # keeps the blocks it reads while probing, and their timestamps
+               # arrive out of order (measured in HTTP: several PES with the
+               # same timestamp and jumps of seconds, and mpv reported
+               # "A-V: -4,8 s")
+               "-fflags", "+nobuffer",
                "-fragment_size", "3840", "-i", "@DEFAULT_MONITOR@"]
 # Opus: the codec with the least delay (5-20 ms; AAC adds ~50 ms), and the one
 # WebRTC uses. lowdelay: the music mode only, without the speech look-ahead.
@@ -198,11 +204,13 @@ def build_command(cfg, progress_path=PROGRESS_PATH, tuning=None, sdp_path=SDP_PA
         if audio:
             # the muxer interleaves by timestamp: it never holds a frame more than
             # MAX_INTERLEAVE_DELTA waiting for the sound (by default, up to 10 s).
-            # It was 100 ms, and the picture waited that long. 40 ms is enough for
-            # the audio of a frame (an Opus packet is 20 ms) and the picture stops
-            # waiting. How much of the delay with sound is the muxer's and how much
-            # is the player's synchronisation: measured with a game, 0.37-0.49 s in
-            # UDP (0.19 s in RTP, where the sound is in its own session).
+            # It was 100 ms; 40 ms is enough for the audio of a frame (an Opus
+            # packet is 20 ms). Note that the muxer is NOT the reason for the
+            # delay with sound: the video packets arrive on the PC with
+            # "arrival - timestamp = 0 +- 9 ms" and the audio and the video
+            # inside the TS are 10-20 ms apart (measured 2026-11-29). The delay
+            # comes from the player holding the picture until the audio catches
+            # up (mpv: 1,36 s by default, 0,21 s with --video-sync=desync).
             sonido = AUDIO_CODEC + ["-max_interleave_delta", str(MAX_INTERLEAVE_DELTA),
                                     # each Opus packet in its own PES, as soon as it's
                                     # encoded: by default the TS muxer gathers ~2.9 KB of

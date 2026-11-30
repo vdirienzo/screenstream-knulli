@@ -2,6 +2,68 @@
 
 ## Sin publicar
 
+### El tema del sonido, cerrado (medido, no supuesto)
+
+- **El retraso con sonido lo pone el reproductor, no la consola.** Medido el 2026-11-29 sobre el
+  mismo stream y el mismo segundo: los paquetes de vídeo llegan al PC con `llegada − marca = 0 ±
+  9 ms`, y el sonido y la imagen dentro del MPEG-TS están a **10-20 ms**. Lo que cuesta el
+  retraso es que el reproductor retenga la imagen hasta que el sonido la alcance:
+
+  | mpv, UDP con sonido | Retraso de la imagen |
+  |---|---|
+  | `--no-audio --untimed` | 0,200 s |
+  | por defecto (`--video-sync=audio`) | **1,364 s** |
+  | `--video-sync=desync` | **0,210 s** |
+  | `--untimed` a secas | 1,597 s (no arregla nada) |
+
+- **La guía del panel y `tools/watch.sh --audio` ahora usan `--video-sync=desync`**: el sonido
+  conserva su reloj y la imagen no lo espera. Es lo que hacen Moonlight y Sunshine. Antes se
+  quitaba `--untimed`, que no arregla nada (1,597 s).
+- **Dos modos no son fiables con sonido** (medido): en **HTTP** el sonido y la imagen no se
+  mantienen sincronizados (el reproductor ve el sonido a 7,5 s de la imagen) y en **RTP** el
+  sonido va en otra sesión con su propio reloj (la imagen llegó 8,8 s tarde una vez de siete).
+  **Usa UDP con sonido**; el texto del panel lo dice.
+- **El muxador espera menos al sonido**: `-max_interleave_delta` pasa de 100 ms a 40 ms (basta
+  para el audio de un fotograma: un paquete Opus son 20 ms). No arregla el retraso (el muxador no
+  era la causa) pero la imagen deja de poder esperar 100 ms.
+- **El input de audio pierde los bloques del sondeo**, como el de la imagen (`-fflags +nobuffer`):
+  sin eso, en HTTP llegaban varios PES con la misma marca y saltos de segundos.
+- **La latencia del monitor no es 0,4 s**: PipeWire informa `Latency: 0 usec` y el input de pulse
+  no resta nada; la latencia real de la fuente son **43-50 ms** (medida con un tono y el reloj de
+  pared). Y `-isync 0` (que ya usábamos) es lo que alinea las dos pistas: sin él, en un fichero
+  el vídeo se queda **366 ms** detrás del audio; con él, a **25 ms**. Ahora hay un test que lo
+  fija.
+
+### El panel, la CI y el reloj de la consola
+
+- **El panel no abre el mixer de audio que no usa**: `pygame.init()` abría el dispositivo de
+  audio (PipeWire) para un panel que no reproduce ningún sonido, y eso costaba ~5 % de un núcleo
+  (medido en la consola: 6,7-9,4 % con el dispositivo abierto, **2 %** sin él). El sonido del
+  juego lo captura el daemon, no el panel.
+- **El panel entra en el banco**: `tools/glass_ref.py` lo muestrea junto al emulador y al
+  encoder. El gap analysis (G10, «coste de CPU de la UI sobre fb0, sin medir») queda cerrado: el
+  diseño reactivo funciona (**1,4 repintados/s** con el stream en marcha, 0 apagado, 1,72 MB/s de
+  píxeles) y el panel **no escribe** en fb0: lo mapea y dibuja con la GPU (el comentario del
+  código describía un mecanismo que en esta consola no ocurre).
+- **CI**: los 428 tests se ejecutan en cada push, con ruff y con la fuente real de la consola. Lo
+  importante: **sin la fuente, 7 tests se saltaban en silencio** y la suite quedaba en verde sin
+  haber medido nada («Streaming» a 24 px mide 124 px de verdad y la estimación dice 143: un 13 %
+  optimista). Ahora un skip es un fallo.
+- **El test de layout mira 2 px menos de lo que hay** (modelaba la altura del texto como
+  `int(size*1.15)` = 20 px, y pygame pinta ascender + descender = 22 px) y nunca comparaba el
+  texto contra las bandas de foco: una banda que tapaba las colas de las `g`, `p`, `y` pasaba en
+  verde. Ahora usa la altura real de la fuente y comprueba que ningún texto queda a medias bajo
+  una banda (comprobado que muerde: con el layout roto, los tests antiguos pasaban y este falla
+  en los siete idiomas).
+- **La conversión de color no tiene arreglo dentro de ffmpeg** (spike medido): swscale no tiene
+  conversor «unscaled» para BGRA→YUV420p, el demuxer `fbdev` solo ofrece `-framerate`, y el
+  escalador del H700 (G2D) no está expuesto en este kernel. Todas las variantes (`-sws_flags`,
+  `scale` al mismo tamaño, `-pix_fmt`) mueven el coste menos de 0,04 núcleos: ruido. `nv12` es
+  **peor** (+0,17). La línea se queda como estaba.
+- **El reloj de la consola baja a 480-1008 MHz con carga** (governor `schedutil`): las cifras
+  absolutas de CPU del CHANGELOG se midieron con la consola ocupada, que es más o menos el doble
+  que con la consola descargada. Las proporciones no cambian. Ahora está dicho en los dos README.
+
 ### El idioma, en el menú principal
 
 - **El idioma sale de *Configuración* y entra en el menú principal**, entre *Configuración* y
